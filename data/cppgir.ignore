@@ -1,0 +1,90 @@
+# generic
+.*_unref
+.*_free
+.*_ref
+.*_ref_sink
+
+# GLib
+GLib:.*:.*LOG_DOMAIN
+GLib:record:Error
+# deprecated
+GLib:.*:g_assert_warning
+GLib:.*:g_slice_.et_config
+GLib:.*:g_variant_get_gtype
+# too tricky with generic signature
+GLib:.*:g_source_set_callback.*
+# annotation problem
+GLib:.*:.*g_strv_contains.*
+GLib:.*:g_unichar_to_utf8
+# not needed; cause trouble otherwise
+#GLib:record:ByteArray
+#GLib:record:PtrArray
+#GLib:record:Bytes
+GLib:record:Array
+GLib:record:S?List
+GLib:record:HashTable
+GLib:record:HashTableIter
+GLib:record:Queue
+# annotation problem
+GLib:VariantType:string_scan
+
+# GObject
+GObject:record:Value
+# deprecated
+GObject:record:ValueArray
+
+# GIO
+# deprecated
+Gio:interface:DesktopAppInfoLookup
+Gio:.*:g_notification_set_urgent
+Gio:.*:g_settings_list_keys
+# annotation problem
+Gio:virtual-method:.*ask_question
+# not covered by header includes
+Gio:function:g_networking_init
+# external plugin module API
+Gio:method:g_io_module_(load|unload)
+Gio:function:g_io_module_query
+
+# Gst
+Gst:.*:.*ERROR_SYSTEM
+Gst:.*:.*DebugFuncPtr
+
+# Gtk and lower layers
+#
+# deprecated
+GdkPixbuf:record:Pixdata.*
+GdkPixbuf:bitfield:Pixdata.*
+GdkPixbuf:constant:PIXBUF_MAGIC_NUMBER
+GdkPixbuf:constant:PIXDATA_HEADER_LENGTH
+
+# wrong annotation
+cairo:function:image_surface_create
+# repeated as GdkRectangle
+cairo:record:RectangleInt
+
+# from generated code
+Pango:record:ScriptForLang
+
+# in a header without extern C guard
+Atk:function:get_major_version
+Atk:function:get_minor_version
+Atk:function:get_micro_version
+Atk:function:get_binary_age
+Atk:function:get_interface_age
+
+# private
+Gdk:method:destroy_notify
+Gdk:function:synthesize_window_state
+
+# xlib GIR does not specify header
+# and including that one makes things really messy
+# (due to all sorts of define's)
+xlib:.*
+
+# likewise filter out some related GtkX parts
+# (should be in a separate ns btw for good measure)
+Gtk:class:Plug
+Gtk:class:Socket
+# private
+Gtk:method:gtk_widget_path_iter_add_qclass

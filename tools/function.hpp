@@ -1,0 +1,84 @@
+#ifndef FUNCTION_HPP
+#define FUNCTION_HPP
+
+#include "genbase.hpp"
+
+struct ElementFunction {
+  // type of function; method, etc
+  std::string kind;
+  // GIR name
+  std::string name;
+  // otherwise descriptive name (e.g. original C name)
+  std::string c_id;
+  // expression defining function
+  std::string functionexp;
+  bool throws{};
+  std::string shadows;
+};
+
+// parameter data
+constexpr static const int INDEX_DEFAULT = -10;
+struct FunctionParameter {
+  std::string name;
+  GeneratorBase::ArgInfo tinfo{};
+  std::string ptype;
+  bool instance{};
+  std::string direction;
+  std::string transfer{TRANSFER_NOTHING};
+  // index
+  int closure{INDEX_DEFAULT}, destroy{INDEX_DEFAULT};
+  int callerallocates{};
+  std::string scope;
+  bool optional{};
+  bool nullable{};
+};
+using Parameter = FunctionParameter;
+
+// info defining function to construct declaration/definition
+// (some parts not relevant for signal/callback)
+struct FunctionDefinition {
+  // return (and optionally additional outputs)
+  struct Output {
+    // cpp type of output
+    std::string type;
+    // expression (value of output)
+    std::string value;
+  };
+
+  // GIR name (empty if not valid)
+  std::string name;
+  // statements preceding wrapped call (excluding final ;)
+  std::vector<std::string> pre_call;
+  //  idem, post call
+  std::vector<std::string> post_call;
+  // assembled outputs (first one is return value, if any, could be empty)
+  std::vector<Output> cpp_outputs;
+  // parts that make up the C call (...)
+  // indexed by param number (instance = -1)
+  std::map<int, std::string> c_call;
+  // parts that make up the ( ... ) decl/def
+  // (similarly indexed/sorted)
+  std::map<int, std::string> cpp_decl;
+  // callee; transfer of parameters (original attribute)
+  // (first one is for return; always present)
+  std::vector<std::string> transfers;
+  // function (expression) to call
+  std::string c_callee;
+  // format with single placeholder for call (constructed based on all above)
+  std::string ret_format;
+};
+
+FunctionDefinition
+process_element_function(GeneratorContext &_ctx, const std::string _ns,
+                         const pt::ptree::value_type &entry, std::ostream &out,
+                         std::ostream &impl, const std::string &klass,
+                         const std::string &klasstype,
+                         std::set<std::string> &deps);
+
+FunctionDefinition process_element_function(
+    GeneratorContext &_ctx, const std::string _ns, const ElementFunction &func,
+    const std::vector<Parameter> &params, std::ostream &out, std::ostream &impl,
+    const std::string &klass, const std::string &klasstype,
+    std::set<std::string> &deps);
+
+#endif // FUNCTION_HPP
