@@ -163,7 +163,9 @@ add_custom_command(OUTPUT ${GENERATED_DIR}
 
 message(STATUS "example programs: ${EXAMPLE_TARGETS}")
 add_custom_target(examples)
-add_dependencies(examples ${EXAMPLE_TARGETS})
+if (EXAMPLE_TARGETS)
+    add_dependencies(examples ${EXAMPLE_TARGETS})
+endif ()
 
 add_custom_target(wrappers DEPENDS ${GENERATED_DIR})
 foreach (example ${EXAMPLE_TARGETS})
