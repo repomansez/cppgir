@@ -204,7 +204,7 @@ main(int argc, char *argv[])
         po::command_line_parser(argc, argv).options(desc).positional(p).run(),
         vm);
     po::notify(vm);
-  } catch (po::error) {
+  } catch (const po::error&) {
     return die(desc);
   }
 
