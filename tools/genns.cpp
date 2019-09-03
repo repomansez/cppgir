@@ -274,7 +274,6 @@ private:
                                 const std::string &klass,
                                 std::set<std::string> &deps) const
   {
-    // auto& kind = entry.first;
     auto &node = entry.second;
 
     ArgInfo tinfo;
@@ -282,8 +281,6 @@ private:
     auto read = get_attribute<int>(node, AT_READABLE, 1);
     auto write = get_attribute<int>(node, AT_WRITABLE, 1);
     tinfo = parse_arginfo(node);
-    // auto tnode = node.get_child (EL_TYPE);
-    // parse_typeinfo (get_name (tnode), tinfo);
 
     auto &&cpptype = tinfo.cpptype;
     if (!tinfo.flags)
@@ -328,7 +325,6 @@ private:
                              const std::string &klasstype,
                              std::set<std::string> &deps) const
   {
-    // auto& kind = entry.first;
     auto &node = entry.second;
 
     auto name = get_name(node);
