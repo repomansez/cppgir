@@ -122,17 +122,17 @@ public:
       if (p.second) {
         Gst::Pad pad = p.second.get_static_pad("sink");
         auto name = p.first;
-        pad.add_probe(Gst::PadProbeType::BUFFER_,
-                      [name](Gst::Pad p, Gst::PadProbeInfo info) {
-                        auto s = p.get_path_string();
-                        s += "received " + name + " buffer";
-                        auto buffer = info.get_buffer();
-                        if (buffer) {
-                          s += " of size ";
-                          s += std::to_string(buffer.get_size());
-                        }
-                        return Gst::PadProbeReturn::REMOVE_;
-                      });
+        auto handler = [name](Gst::Pad p, Gst::PadProbeInfo info) {
+          auto s = p.get_path_string();
+          s += "received " + name + " buffer";
+          auto buffer = info.get_buffer();
+          if (buffer) {
+            s += " of size ";
+            s += std::to_string(buffer.get_size());
+          }
+          return Gst::PadProbeReturn::REMOVE_;
+        };
+        pad.add_probe(Gst::PadProbeType::BUFFER_, handler);
       }
     }
 
