@@ -10,13 +10,15 @@ namespace gi
 namespace detail
 {
 template<typename T, typename Enable = void>
-struct check_argument {
+struct check_argument
+{
   static void check(const T & /*arg*/) {}
 };
 
 template<typename T>
-struct check_argument<
-    T, typename std::enable_if<traits::is_cboxed<T>::value>::type> {
+struct check_argument<T,
+    typename std::enable_if<traits::is_cboxed<T>::value>::type>
+{
   static void check(const T &arg)
   {
     int count = arg.use_count();
@@ -45,8 +47,9 @@ template<typename T, typename RetTransfer, typename... Transfer>
 struct transform_caller;
 
 template<typename R, typename... Args, typename RetTransfer,
-         typename... Transfers>
-struct transform_caller<R(Args...), RetTransfer, Transfers...> {
+    typename... Transfers>
+struct transform_caller<R(Args...), RetTransfer, Transfers...>
+{
   typedef transform_caller self_type;
   typedef R (*caller_type)(Args &&..., void *d);
 
@@ -63,26 +66,25 @@ private:
   }
 
   template<typename T,
-           typename std::enable_if<!std::is_void<T>::value>::type * = nullptr>
-  static typename traits::ctype<T>::type
-  _wrapper(typename traits::ctype<Args>::type... args, caller_type func,
-           void *d)
+      typename std::enable_if<!std::is_void<T>::value>::type * = nullptr>
+  static typename traits::ctype<T>::type _wrapper(
+      typename traits::ctype<Args>::type... args, caller_type func, void *d)
   {
     return unwrap(do_call(wrap(args, Transfers(), direction_in)..., func, d),
-                  RetTransfer(), direction_out);
+        RetTransfer(), direction_out);
   }
 
   template<typename T,
-           typename std::enable_if<std::is_void<T>::value>::type * = nullptr>
-  static T _wrapper(typename traits::ctype<Args>::type... args,
-                    caller_type func, void *d)
+      typename std::enable_if<std::is_void<T>::value>::type * = nullptr>
+  static T _wrapper(
+      typename traits::ctype<Args>::type... args, caller_type func, void *d)
   {
     return do_call(wrap(args, Transfers(), direction_in)..., func, d);
   }
 
 public:
-  static typename traits::ctype<R>::type
-  wrapper(typename traits::ctype<Args>::type... args, caller_type func, void *d)
+  static typename traits::ctype<R>::type wrapper(
+      typename traits::ctype<Args>::type... args, caller_type func, void *d)
   {
     // exceptions should not escape into plain C
     try {
@@ -102,7 +104,8 @@ public:
 class connection_status
 {
 public:
-  struct data {
+  struct data
+  {
     bool connected{false};
   };
 
@@ -127,18 +130,18 @@ template<typename R, typename... Args>
 class connectable<R(Args...)>
 {
   friend class callback_wrapper<R(Args...)>;
-  struct data : public connection_status::data {
-    template<
-        typename T,
+  struct data : public connection_status::data
+  {
+    template<typename T,
         typename Enable = typename detail::disable_if_same_or_derived<data, T>>
     data(T &&t) : callable(std::forward<T>(t))
-    {
-    }
+    {}
 
     std::function<R(Args... args)> callable;
   };
 
-  struct connection_status_factory : public connection_status {
+  struct connection_status_factory : public connection_status
+  {
     connection_status_factory(std::shared_ptr<data> p)
     {
       data_ = std::weak_ptr<connection_status::data>(p);
@@ -148,11 +151,10 @@ class connectable<R(Args...)>
 public:
   // avoid copy constructor mishaps
   template<typename T,
-           typename Enable =
-               typename detail::disable_if_same_or_derived<connectable, T>>
+      typename Enable =
+          typename detail::disable_if_same_or_derived<connectable, T>>
   connectable(T &&t) : data_(std::make_shared<data>(std::forward<T>(t)))
-  {
-  }
+  {}
 
   connection_status connection() const
   {
@@ -180,8 +182,8 @@ class callback_wrapper<R(Args...)>
 {
 public:
   template<typename T,
-           typename Enable =
-               typename detail::disable_if_same_or_derived<callback_wrapper, T>>
+      typename Enable =
+          typename detail::disable_if_same_or_derived<callback_wrapper, T>>
   callback_wrapper(T &&t) : _callback(std::forward<T>(t))
   {
     // mark connected now that it is wrapped
@@ -215,7 +217,8 @@ template<typename G>
 struct transform_callback_wrapper;
 
 template<typename R, typename... Args>
-struct transform_callback_wrapper<R(Args...)> {
+struct transform_callback_wrapper<R(Args...)>
+{
   // transfers of arguments
   template<bool AUTODESTROY, typename RetTransfer, typename... Transfers>
   class with_transfer : public callback_wrapper<R(Args...)>
@@ -226,8 +229,7 @@ struct transform_callback_wrapper<R(Args...)> {
   public:
     template<typename T>
     explicit with_transfer(T &&t) : super_type(std::forward<T>(t))
-    {
-    }
+    {}
 
   private:
     static R caller(Args &&... args, void *d)
@@ -237,8 +239,8 @@ struct transform_callback_wrapper<R(Args...)> {
     }
 
   public:
-    static typename traits::ctype<R>::type
-    wrapper(typename traits::ctype<Args>::type... args, gpointer user_data)
+    static typename traits::ctype<R>::type wrapper(
+        typename traits::ctype<Args>::type... args, gpointer user_data)
     {
       auto t = reinterpret_cast<self_type *>(user_data);
       std::unique_ptr<self_type> wt(AUTODESTROY ? t : nullptr);
@@ -273,27 +275,27 @@ template<typename G>
 struct transform_signal_wrapper;
 
 template<typename T>
-struct signal_arg_transfer {
+struct signal_arg_transfer
+{
   typedef transfer_none_t type;
 };
 
 template<typename R, typename... Args>
 struct transform_signal_wrapper<R(Args...)>
-    : public transform_callback_wrapper<R(Args...)>::template with_transfer<
-          false, transfer_full_t,
-          typename detail::signal_arg_transfer<Args>::type...> {
-private:
-  typedef
-      typename transform_callback_wrapper<R(Args...)>::template with_transfer<
-          false, transfer_full_t,
+    : public transform_callback_wrapper<R(
+          Args...)>::template with_transfer<false, transfer_full_t,
           typename detail::signal_arg_transfer<Args>::type...>
-          super_;
+{
+private:
+  typedef typename transform_callback_wrapper<R(
+      Args...)>::template with_transfer<false, transfer_full_t,
+      typename detail::signal_arg_transfer<Args>::type...>
+      super_;
 
 public:
   template<typename T>
   transform_signal_wrapper(T &&t) : super_(std::forward<T>(t))
-  {
-  }
+  {}
 };
 
 // connection helpers

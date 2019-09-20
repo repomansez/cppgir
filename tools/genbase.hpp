@@ -7,14 +7,16 @@
 
 #include <set>
 
-struct GeneratorOptions {
+struct GeneratorOptions
+{
   // dir in which to generate
   std::string rootdir;
   // generate implementation classes
   bool classimpl;
 };
 
-struct GeneratorContext {
+struct GeneratorContext
+{
   GeneratorOptions &options;
   Repository &repo;
   const Matcher &match_ignore;
@@ -33,7 +35,8 @@ protected:
 public:
   GeneratorBase(GeneratorContext &_ctx, const std::string _ns);
 
-  struct ArgTypeInfo : public TypeInfo {
+  struct ArgTypeInfo : public TypeInfo
+  {
     // c:type as parsed from type element
     // (no const info for array or filename arg)
     // (empty for void, and possibly property or signal)
@@ -47,7 +50,8 @@ public:
   // * first and second do not have ctype info
   // * in case of array, no cpptype info on primary
   // * in case of (GS)List etc, primary specifies the particular type
-  struct ArgInfo : public ArgTypeInfo {
+  struct ArgInfo : public ArgTypeInfo
+  {
     // container element types
     ArgTypeInfo first, second;
     // array
@@ -62,20 +66,18 @@ public:
 
   ArgInfo parse_arginfo(const pt::ptree &node) const;
 
-  static std::string make_ctype(const ArgInfo &info,
-                                const std::string &direction,
-                                bool callerallocates);
+  static std::string make_ctype(
+      const ArgInfo &info, const std::string &direction, bool callerallocates);
 
   void track_dependency(std::set<std::string> &deps, const ArgInfo &info) const;
 
-  static std::string
-  make_wrap_format(const ArgInfo &info, const std::string &transfer,
-                   const std::string &wrap = "direction_out");
+  static std::string make_wrap_format(const ArgInfo &info,
+      const std::string &transfer, const std::string &wrap = "direction_out");
 
-  static std::string get_transfer_parameter(const std::string &transfer,
-                                            bool _type = false);
+  static std::string get_transfer_parameter(
+      const std::string &transfer, bool _type = false);
 
   bool check_suppression(const std::string &ns, const std::string &kind,
-                         const std::string &name) const;
+      const std::string &name) const;
 };
 #endif // GENBASE_HPP

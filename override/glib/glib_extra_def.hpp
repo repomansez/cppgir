@@ -9,11 +9,11 @@ namespace GLib
 {
 GI_INLINE_DECL guint idle_add(GLib::SourceFunc function) noexcept;
 
-GI_INLINE_DECL guint timeout_add_seconds(guint interval,
-                                         GLib::SourceFunc function) noexcept;
+GI_INLINE_DECL guint timeout_add_seconds(
+    guint interval, GLib::SourceFunc function) noexcept;
 
-GI_INLINE_DECL guint timeout_add(guint interval,
-                                 GLib::SourceFunc function) noexcept;
+GI_INLINE_DECL guint timeout_add(
+    guint interval, GLib::SourceFunc function) noexcept;
 
 // connection helpers
 namespace internal
@@ -34,7 +34,8 @@ using SourceScopedConnection = detail::scoped_connection<SourceConnection>;
 } // namespace GLib
 
 template<>
-struct declare_gtype_of<GLib::Variant> {
+struct declare_gtype_of<GLib::Variant>
+{
   static GType get_type() { return G_TYPE_VARIANT; }
   static GLib::Variant get_value(const GValue *val)
   {

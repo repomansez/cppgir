@@ -18,8 +18,8 @@ namespace repository
 // gvalue info can also be included this way
 // to inject support into Value wrapper
 template<typename T>
-struct declare_gtype_of : public std::false_type {
-};
+struct declare_gtype_of : public std::false_type
+{};
 
 } // namespace repository
 
@@ -28,7 +28,8 @@ namespace traits
 namespace detail
 {
 template<typename T, class Enable = void>
-struct gtype : public std::false_type {
+struct gtype : public std::false_type
+{
   static GType get_type()
   {
     // dummy test to trigger (almost) always
@@ -40,7 +41,8 @@ struct gtype : public std::false_type {
 // gboxed/gobject (or otherwise class) cases
 template<typename T>
 struct gtype<T, typename if_valid_type<decltype(T::get_type_())>::type>
-    : public std::true_type {
+    : public std::true_type
+{
   typedef typename std::remove_reference<T>::type CppType;
   static GType get_type() { return CppType::get_type_(); }
 };
@@ -49,22 +51,23 @@ struct gtype<T, typename if_valid_type<decltype(T::get_type_())>::type>
 template<typename T>
 struct gtype<T, typename if_valid_type<decltype(
                     repository::declare_gtype_of<T>::get_type())>::type>
-    : public std::true_type {
-  static constexpr GType (*get_type)() =
-      repository::declare_gtype_of<T>::get_type;
+    : public std::true_type
+{
+  static constexpr GType (
+      *get_type)() = repository::declare_gtype_of<T>::get_type;
 };
 
 // gvalue helper info
 template<typename T, class Enable = void>
-struct gvalue : public std::false_type {
-};
+struct gvalue : public std::false_type
+{};
 
 // as declared (both of set_value and get_value or neither)
 template<typename T>
 struct gvalue<T,
-              typename if_valid_type<decltype(
-                  repository::declare_gtype_of<T>::get_value(nullptr))>::type>
-    : public std::true_type {
+    typename if_valid_type<decltype(repository::declare_gtype_of<T>::get_value(
+        nullptr))>::type> : public std::true_type
+{
   static T get(const GValue *val)
   {
     return repository::declare_gtype_of<T>::get_value(val);
@@ -78,12 +81,13 @@ struct gvalue<T,
 template<typename T>
 using is_enum_or_bitfield =
     typename std::conditional<std::is_enum<T>::value && gtype<T>::value,
-                              std::true_type, std::false_type>::type;
+        std::true_type, std::false_type>::type;
 
 // handle enum/flags cases, rather than many declares
 template<typename T>
 struct gvalue<T, typename std::enable_if<is_enum_or_bitfield<T>::value>::type>
-    : public std::true_type {
+    : public std::true_type
+{
   static T get(const GValue *val)
   {
     GType t = gtype<T>::get_type();
@@ -105,7 +109,7 @@ struct gvalue<T, typename std::enable_if<is_enum_or_bitfield<T>::value>::type>
   }
 };
 
-} // detail
+} // namespace detail
 
 template<typename T>
 using gtype = detail::gtype<
@@ -131,7 +135,7 @@ struct is_flag<T,
   public std::true_type {};
 #endif
 
-} // traits
+} // namespace traits
 
 // C++ types are used below (e.g. int) instead of e.g. gint
 // since gint64 might map to same as glong (or not)
@@ -158,19 +162,22 @@ static_assert(std::is_same<gchar, char>::value, "now what");
 namespace repository
 {
 template<>
-struct declare_gtype_of<void> {
+struct declare_gtype_of<void>
+{
   static GType get_type() { return G_TYPE_NONE; }
 };
 
 #define GI_DECLARE_GTYPE(cpptype, g_type)                                      \
   template<>                                                                   \
-  struct declare_gtype_of<cpptype> {                                           \
+  struct declare_gtype_of<cpptype>                                             \
+  {                                                                            \
     static constexpr GType get_type() { return g_type; }                       \
   };
 
 #define GI_DECLARE_GTYPE_VALUE(cpptype, g_type, value_suffix)                  \
   template<>                                                                   \
-  struct declare_gtype_of<cpptype> {                                           \
+  struct declare_gtype_of<cpptype>                                             \
+  {                                                                            \
     static constexpr GType get_type() { return g_type; }                       \
     static void set_value(GValue *val, cpptype v)                              \
     {                                                                          \
@@ -211,7 +218,7 @@ namespace detail
 
 // set_value
 template<typename T,
-         typename std::enable_if<traits::gvalue<T>::value>::type * = nullptr>
+    typename std::enable_if<traits::gvalue<T>::value>::type * = nullptr>
 inline void
 set_value(GValue *val, T v)
 {
@@ -231,7 +238,7 @@ set_value(GValue *val, const char *s)
 }
 
 template<typename T,
-         typename std::enable_if<traits::is_object<T>::value>::type * = nullptr>
+    typename std::enable_if<traits::is_object<T>::value>::type * = nullptr>
 inline void
 set_value(GValue *val, T v)
 {
@@ -240,7 +247,7 @@ set_value(GValue *val, T v)
 }
 
 template<typename T,
-         typename std::enable_if<traits::is_gboxed<T>::value>::type * = nullptr>
+    typename std::enable_if<traits::is_gboxed<T>::value>::type * = nullptr>
 inline void
 set_value(GValue *val, T v)
 {
@@ -250,13 +257,13 @@ set_value(GValue *val, T v)
 
 // get_value
 template<typename T,
-         typename std::enable_if<traits::is_object<T>::value>::type * = nullptr>
+    typename std::enable_if<traits::is_object<T>::value>::type * = nullptr>
 inline T
 get_value(const GValue *val)
 {
   // ensure sanity
   static_assert(std::is_class<T>::value && !std::is_const<T>::value,
-                "non cv-qualified class type required");
+      "non cv-qualified class type required");
   auto cv =
       static_cast<typename traits::ctype<T>::type>(g_value_dup_object(val));
   if (cv && !g_type_is_a(G_OBJECT_TYPE(cv), traits::gtype<T>::get_type()))
@@ -265,21 +272,21 @@ get_value(const GValue *val)
 }
 
 template<typename T,
-         typename std::enable_if<traits::is_gboxed<T>::value>::type * = nullptr>
+    typename std::enable_if<traits::is_gboxed<T>::value>::type * = nullptr>
 inline T
 get_value(const GValue *val)
 {
   // no way to know whether boxed type is correct
   // ensure sanity
   static_assert(std::is_class<T>::value && !std::is_const<T>::value,
-                "non cv-qualified class type required");
+      "non cv-qualified class type required");
   auto cv =
       static_cast<typename traits::ctype<T>::type>(g_value_dup_boxed(val));
   return gi::wrap(cv, transfer_full);
 }
 
 template<typename T,
-         typename std::enable_if<traits::gvalue<T>::value>::type * = nullptr>
+    typename std::enable_if<traits::gvalue<T>::value>::type * = nullptr>
 inline T
 get_value(const GValue *val)
 {
@@ -296,15 +303,15 @@ get_value(const GValue *val)
 }
 
 // convenience helper ...
-template<typename T, typename std::enable_if<std::is_same<T, void>::value>::type
-                         * = nullptr>
+template<typename T,
+    typename std::enable_if<std::is_same<T, void>::value>::type * = nullptr>
 inline T
 get_value(const GValue * /*val*/)
-{
-}
+{}
 
 // simple (RAII) Value wrapper for (internal) use
-struct Value : public GValue, noncopyable {
+struct Value : public GValue, noncopyable
+{
   void clear() { memset(this, 0, sizeof(*this)); }
 
   Value() { clear(); }
@@ -369,7 +376,8 @@ namespace repository
 {
 // above helper can serve as local var unset cleaner
 template<>
-struct declare_unset_subclass_of<GValue> {
+struct declare_unset_subclass_of<GValue>
+{
   typedef detail::Value type;
 };
 
@@ -399,9 +407,8 @@ public:
   // allow non-explicit use for convenient calling
   // but avoid copy/move construct use
   template<typename T,
-           typename std::enable_if<!std::is_base_of<
-               Value, typename std::remove_reference<T>::type>::value>::type * =
-               nullptr>
+      typename std::enable_if<!std::is_base_of<Value,
+          typename std::remove_reference<T>::type>::value>::type * = nullptr>
   Value(T &&t)
   {
     allocate();
@@ -468,7 +475,8 @@ public:
 } // namespace GObject
 
 template<>
-struct declare_cpptype_of<GValue> {
+struct declare_cpptype_of<GValue>
+{
   typedef GObject::Value type;
 };
 

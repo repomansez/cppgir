@@ -29,10 +29,10 @@ const std::string GI_REPOSITORY_NS("repository");
 const std::string GI_INLINE("GI_INLINE_DECL");
 const std::string GI_CLASS_IMPL_BEGIN("GI_CLASS_IMPL_BEGIN");
 const std::string GI_CLASS_IMPL_END("GI_CLASS_IMPL_END");
-const std::string
-    GI_DISABLE_DEPRECATED_WARN_BEGIN("GI_DISABLE_DEPRECATED_WARN_BEGIN");
-const std::string
-    GI_DISABLE_DEPRECATED_WARN_END("GI_DISABLE_DEPRECATED_WARN_END");
+const std::string GI_DISABLE_DEPRECATED_WARN_BEGIN(
+    "GI_DISABLE_DEPRECATED_WARN_BEGIN");
+const std::string GI_DISABLE_DEPRECATED_WARN_END(
+    "GI_DISABLE_DEPRECATED_WARN_END");
 const std::string EMPTY;
 
 const std::string EL_REPOSITORY("repository");
@@ -115,7 +115,7 @@ const std::string DIR_RETURN("return");
 const std::string AT_READABLE("readable");
 const std::string AT_WRITABLE("writable");
 const std::string AT_PRIVATE("private");
-}
+} // namespace
 
 enum class Log { NONE, ERROR, WARNING, INFO, DEBUG, LOG };
 
@@ -135,7 +135,7 @@ void
 logger(Log level, const T &m, ARG &&arg, ARGS &&... args)
 {
   logger(level,
-         fmt::format(m, std::forward<ARG>(arg), std::forward<ARGS>(args)...));
+      fmt::format(m, std::forward<ARG>(arg), std::forward<ARGS>(args)...));
 }
 
 inline bool

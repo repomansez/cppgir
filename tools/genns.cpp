@@ -41,7 +41,7 @@ public:
   }
 
   File(const std::string &_ns, const std::string _fname, bool _need_ns = true,
-       bool _need_guard = true)
+      bool _need_guard = true)
       : std::ofstream(prepdirs(_ns, _fname)), ns(_ns), fname(_fname),
         preamble(_need_ns), guard(_need_guard), nsg(*this)
   {
@@ -119,8 +119,8 @@ public:
   std::vector<std::string> get_dependencies() const { return deps_; }
 
 private:
-  static std::string make_declare(bool decl_ctype, const std::string &cpptype,
-                                  const std::string &ctype)
+  static std::string make_declare(
+      bool decl_ctype, const std::string &cpptype, const std::string &ctype)
   {
     return fmt::format(
         "template<> struct declare_{}_of<{}>\n{{ typedef {} type; }}; ",
@@ -159,8 +159,8 @@ private:
     }
   }
 
-  void process_element_enum(const pt::ptree &node, std::ostream &out,
-                            std::ostream *_out_impl) const
+  void process_element_enum(
+      const pt::ptree &node, std::ostream &out, std::ostream *_out_impl) const
   {
     std::ostringstream oss;
     auto name = get_name(node);
@@ -198,8 +198,8 @@ private:
       if (n.first == EL_MEMBER) {
         auto value = get_attribute(n.second, AT_CIDENTIFIER);
         oss << indent
-            << fmt::format("{} = {},\n", unreserve(toupper(get_name(n.second))),
-                           value);
+            << fmt::format(
+                   "{} = {},\n", unreserve(toupper(get_name(n.second))), value);
       }
     }
     oss << "};\n\n";
@@ -217,7 +217,7 @@ private:
     if (gtype.size()) {
       oss << fmt::format("template<> struct declare_gtype_of<{}>\n"
                          "{{ static GType get_type() {{ return {}(); }} }};",
-                         name, gtype)
+                 name, gtype)
           << std::endl;
       oss << std::endl;
     }
@@ -261,8 +261,8 @@ private:
       name = unreserve(name);
       // NOTE what about an inline var in C++17
       // recall that const implies static in C++
-      oss << fmt::format("const {} {}{} = {}{};", cpptype, name, namesuffix,
-                         cast, value);
+      oss << fmt::format(
+          "const {} {}{} = {}{};", cpptype, name, namesuffix, cast, value);
     } catch (skip &ex) {
       oss << "// SKIP constant " << name << "; " << ex.what();
     }
@@ -270,9 +270,8 @@ private:
   }
 
   void process_element_property(const pt::ptree::value_type &entry,
-                                std::ostream &out, std::ostream &impl,
-                                const std::string &klass,
-                                std::set<std::string> &deps) const
+      std::ostream &out, std::ostream &impl, const std::string &klass,
+      std::set<std::string> &deps) const
   {
     auto &node = entry.second;
 
@@ -309,21 +308,19 @@ private:
     if (write)
       oss << fmt::format("{3}<{0}, {4}> property_{2}()\n"
                          "{{ return {3}<{0}, {4}> (*this, \"{1}\"); }}",
-                         cpptype, name, decl_name, proptype, qklass)
+                 cpptype, name, decl_name, proptype, qklass)
           << std::endl;
     if (read)
       oss << fmt::format("const {3}<{0}, {4}> property_{2}() const\n"
                          "{{ return {3}<{0}, {4}> (*this, \"{1}\"); }}",
-                         cpptype, name, decl_name, proptype, qklass)
+                 cpptype, name, decl_name, proptype, qklass)
           << std::endl;
     oss << std::endl;
   }
 
   void process_element_field(const pt::ptree::value_type &entry,
-                             std::ostream &out, std::ostream &impl,
-                             const std::string &klass,
-                             const std::string &klasstype,
-                             std::set<std::string> &deps) const
+      std::ostream &out, std::ostream &impl, const std::string &klass,
+      const std::string &klasstype, std::set<std::string> &deps) const
   {
     auto &node = entry.second;
 
@@ -378,8 +375,8 @@ private:
       func.functionexp = funcname;
       // buffer result
       std::ostringstream oss;
-      auto def = ::process_element_function(ctx, ns, func, params, out, oss,
-                                            klass, klasstype, deps);
+      auto def = ::process_element_function(
+          ctx, ns, func, params, out, oss, klass, klasstype, deps);
       // now write all if wrapping accessor did not fail
       if (def.name.size())
         impl << funcdef << std::endl << oss.str();
@@ -404,8 +401,8 @@ private:
       auto funcname = "_field_" + name + "_get";
       auto funcdef =
           fmt::format("static {} {} ({} {}) {{ return ({}) obj->{}; }}",
-                      param.tinfo.ctype, funcname, instance.tinfo.ctype,
-                      instance.name, param.tinfo.ctype, name);
+              param.tinfo.ctype, funcname, instance.tinfo.ctype, instance.name,
+              param.tinfo.ctype, name);
       make_wrapper(funcname, funcdef, {param, instance});
     }
 
@@ -417,11 +414,10 @@ private:
       instance.tinfo.ctype = instance.tinfo.dtype + "*";
       // define helper function
       auto funcname = "_field_" + name + "_set";
-      auto funcdef =
-          fmt::format("static void {} ({} {}, {} {}) {{ "
-                      "obj->{} = (decltype(obj->{})) {}; }}",
-                      funcname, instance.tinfo.ctype, instance.name,
-                      param.tinfo.ctype, param.name, name, name, param.name);
+      auto funcdef = fmt::format("static void {} ({} {}, {} {}) {{ "
+                                 "obj->{} = (decltype(obj->{})) {}; }}",
+          funcname, instance.tinfo.ctype, instance.name, param.tinfo.ctype,
+          param.name, name, name, param.name);
       // void return
       Parameter vparam;
       parse_typeinfo(GIR_VOID, vparam.tinfo);
@@ -435,8 +431,8 @@ private:
       const std::string &klass, const std::string &klasstype,
       std::set<std::string> &deps) const
   {
-    return ::process_element_function(ctx, ns, entry, out, impl, klass,
-                                      klasstype, deps);
+    return ::process_element_function(
+        ctx, ns, entry, out, impl, klass, klasstype, deps);
   }
 
   // unqualify (current ns qualifed) type
@@ -482,8 +478,8 @@ private:
     return oss.str();
   }
 
-  static std::string make_conditional_include(const std::string &hname,
-                                              bool local)
+  static std::string make_conditional_include(
+      const std::string &hname, bool local)
   {
     if (hname.empty())
       return hname;
@@ -503,7 +499,8 @@ private:
   static constexpr const char *const CLASS_PLACEHOLDER{"CLASS_PLACEHOLDER"};
 
   // minor convencience helper type
-  struct TypeClassInfo {
+  struct TypeClassInfo
+  {
     // (optionally) gir qualified
     std::string parentgir;
     // info on type-struct
@@ -536,12 +533,9 @@ private:
   typedef std::vector<std::pair<std::string, FunctionDefinition>>
       VirtualMethods;
   void process_element_record_class(const pt::ptree::value_type &entry,
-                                    const std::vector<TypeInfo> &interfaces,
-                                    const std::string &decl,
-                                    const std::string &impl,
-                                    const VirtualMethods &methods,
-                                    std::ostream &out_decl,
-                                    std::ostream &out_impl) const
+      const std::vector<TypeInfo> &interfaces, const std::string &decl,
+      const std::string &impl, const VirtualMethods &methods,
+      std::ostream &out_decl, std::ostream &out_impl) const
   {
     auto &node = entry.second;
     auto name = get_name(node);
@@ -608,11 +602,11 @@ static {5} void {3}_init (gpointer {3}_struct, gpointer );
     // warnings
     static const std::regex re_inline(GI_INLINE + ' ', std::regex::optimize);
     out_decl << fmt::format(def_templ, klassnamedef, qualify(name, TYPE_OBJECT),
-                            class_info.ti.dtype, kind,
-                            std::regex_replace(decl, re_inline, ""), GI_INLINE);
+        class_info.ti.dtype, kind, std::regex_replace(decl, re_inline, ""),
+        GI_INLINE);
     if (interface)
       out_decl << fmt::format("using {}Impl = detail::InterfaceImpl<{}>;", name,
-                              klassnamedef)
+                      klassnamedef)
                << std::endl;
 
     auto class_templ = R"|(
@@ -675,10 +669,10 @@ protected:
     std::string superclass =
         interface ? fmt::format("detail::InterfaceClassImpl<{}>", name + "Impl")
                   : fmt::format("detail::ClassTemplate<{}, {}{}{}>",
-                                implqualify(klassnamedef),
-                                implqualify(parent_class_info.ti.cpptype),
-                                itfs.size() ? ", " : "",
-                                boost::algorithm::join(itfs, ", "));
+                        implqualify(klassnamedef),
+                        implqualify(parent_class_info.ti.cpptype),
+                        itfs.size() ? ", " : "",
+                        boost::algorithm::join(itfs, ", "));
     auto klassname =
         class_info.ti.cpptype + (interface ? suffix_class_impl : "");
     static const std::regex re_virtual("virtual ", std::regex::optimize);
@@ -696,7 +690,7 @@ protected:
       out_decl << GI_CLASS_IMPL_END << std::endl
                << std::endl
                << fmt::format("using {}Impl = detail::ObjectImpl<{}, {}::{}>;",
-                              name, name, GI_NS_INTERNAL, klassname)
+                      name, name, GI_NS_INTERNAL, klassname)
                << std::endl
                << std::endl;
 
@@ -712,8 +706,8 @@ protected:
         "void {}::{}_init (gpointer {}_struct, gpointer )\n{{\n", klassnamedef,
         kind, kind);
     out_impl << indent
-             << fmt::format("{} *methods = ({} *) {}_struct;\n", ctype, ctype,
-                            kind);
+             << fmt::format(
+                    "{} *methods = ({} *) {}_struct;\n", ctype, ctype, kind);
     // avoid warning if no methods
     out_impl << indent << "(void) methods;" << std::endl << std::endl;
     for (auto &&method : methods) {
@@ -724,8 +718,8 @@ protected:
         args.push_back(arg.second);
       auto cpp_return =
           def.cpp_outputs.size() ? def.cpp_outputs[0].type : CPP_VOID;
-      auto sig = fmt::format("{} (*) ({})", cpp_return,
-                             boost::algorithm::join(args, ", "));
+      auto sig = fmt::format(
+          "{} (*) ({})", cpp_return, boost::algorithm::join(args, ", "));
       for (auto &&t : def.transfers)
         transfers.emplace_back(get_transfer_parameter(t, true));
       // add a hard cast to deal with const differences (e.g. string vs
@@ -734,8 +728,7 @@ protected:
                << fmt::format("methods->{} = (decltype (methods->{})) "
                               "detail::method_wrapper<self, {}, "
                               "{}>::wrapper<&self::{}_>;",
-                              n, n, sig,
-                              boost::algorithm::join(transfers, ", "), n)
+                      n, n, sig, boost::algorithm::join(transfers, ", "), n)
                << std::endl;
     }
     out_impl << "}" << std::endl << std::endl;
@@ -745,10 +738,9 @@ protected:
     out_impl << iimpl;
   }
 
-  std::vector<TypeInfo>
-  record_collect_interfaces(const pt::ptree::value_type &entry,
-                            const TypeInfo &current, const TypeInfo &parent,
-                            std::set<std::string> &deps) const
+  std::vector<TypeInfo> record_collect_interfaces(
+      const pt::ptree::value_type &entry, const TypeInfo &current,
+      const TypeInfo &parent, std::set<std::string> &deps) const
   {
     auto &repo = ctx.repo;
     auto &node = entry.second;
@@ -806,9 +798,8 @@ protected:
   }
 
   // returns (decl header name, impl header name)
-  std::tuple<std::string, std::string>
-  process_element_record(const pt::ptree::value_type &entry,
-                         bool onlyverify) const
+  std::tuple<std::string, std::string> process_element_record(
+      const pt::ptree::value_type &entry, bool onlyverify) const
   {
     auto &kind = entry.first;
     auto &node = entry.second;
@@ -877,13 +868,13 @@ protected:
         // some are useful in non-runtime setting
         if (el == EL_FUNCTION || el == EL_CONSTRUCTOR || el == EL_METHOD ||
             el == EL_SIGNAL) {
-          process_element_function(n, oss_decl, oss_impl, qnamebase, name,
-                                   deps);
+          process_element_function(
+              n, oss_decl, oss_impl, qnamebase, name, deps);
         } else if (el == EL_VIRTUAL_METHOD && introspectable &&
                    ctx.options.classimpl) {
           // placeholder replaced suitably later on
-          auto def = process_element_function(n, oss_class_decl, oss_class_impl,
-                                              CLASS_PLACEHOLDER, name, deps);
+          auto def = process_element_function(
+              n, oss_class_decl, oss_class_impl, CLASS_PLACEHOLDER, name, deps);
           if (def.name.size())
             vmethods.push_back({def.name, def});
         } else if (el == EL_FIELD && introspectable) {
@@ -964,11 +955,11 @@ public:
     auto basedef = toupper(fmt::format("GI_{}_{}_BASE", ns, name));
     // class definition
     if (kind == EL_OBJECT) {
-      out_decl << fmt::format(obj_templ, namebase, ctype, parent.cpptype,
-                              basedef, nsbase);
+      out_decl << fmt::format(
+          obj_templ, namebase, ctype, parent.cpptype, basedef, nsbase);
     } else if (kind == EL_INTERFACE) {
-      out_decl << fmt::format(obj_templ, namebase, ctype, "gi::InterfaceBase",
-                              basedef, nsbase);
+      out_decl << fmt::format(
+          obj_templ, namebase, ctype, "gi::InterfaceBase", basedef, nsbase);
     } else {
       auto tmpl = GI_NS_DETAIL_SCOPED +
                   (gtype.size() ? "GBoxedWrapper" : "CBoxedWrapper");
@@ -1042,7 +1033,7 @@ public:
       auto fclass = fmt::format("class {0} : public {1}\n"
                                 "{{ typedef {1} super_type; using "
                                 "super_type::super_type; }};\n",
-                                name, basedef);
+          name, basedef);
       out_decl << fclass << std::endl;
     }
     // GInitiallyUnowned is typedef'ed to GObject
@@ -1060,27 +1051,25 @@ public:
     if (ctx.options.classimpl && (kind == EL_OBJECT || kind == EL_INTERFACE)) {
       try {
         process_element_record_class(entry, interfaces, oss_class_decl.str(),
-                                     oss_class_impl.str(), vmethods, out_decl,
-                                     out_impl);
+            oss_class_impl.str(), vmethods, out_decl, out_impl);
       } catch (const skip &ex) {
         logger(Log::WARNING, "skipping class generation for {}; {}", name,
-               ex.what());
+            ex.what());
       }
     }
 
     return std::make_tuple(fname_decl, fname_impl);
   }
 
-  std::string handle_exception(const pt::ptree::value_type &n,
-                               const std::runtime_error &ex) const
+  std::string handle_exception(
+      const pt::ptree::value_type &n, const std::runtime_error &ex) const
   {
     auto &el = n.first;
     const auto &name = get_name(n.second, std::nothrow);
     auto ex_skip = dynamic_cast<const skip *>(&ex);
     if (!ex_skip || ex_skip->cause == skip::INVALID) {
       auto msg = fmt::format("{} {} {}; {}",
-                             (ex_skip ? "skipping" : "EXCEPTION processing"),
-                             el, name, ex.what());
+          (ex_skip ? "skipping" : "EXCEPTION processing"), el, name, ex.what());
       Log level = ex_skip ? Log::WARNING : Log::ERROR;
       if (check_suppression(ns, el, name))
         level = Log::DEBUG;

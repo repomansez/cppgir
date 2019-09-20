@@ -32,7 +32,8 @@ GType gi_cpp_example_get_type();
 typedef struct _GICppExample GICppExample;
 typedef struct _GICppExampleClass GICppExampleClass;
 
-struct _GICppExampleClass {
+struct _GICppExampleClass
+{
   GObjectClass parent_class;
 
   /* virtual method */
@@ -68,7 +69,8 @@ GICppExample *gi_cpp_example_new();
 typedef struct _GICppExampleItf GICppExampleItf;
 typedef struct _GICppExampleInterface GICppExampleInterface;
 
-struct _GICppExampleInterface {
+struct _GICppExampleInterface
+{
   GTypeInterface iface;
 
   /* virtual method */
@@ -82,7 +84,8 @@ GType gi_cpp_example_interface_get_type();
 typedef struct _GICppPropertyItf GICppPropertyItf;
 typedef struct _GICppPropertyInterface GICppPropertyInterface;
 
-struct _GICppPropertyInterface {
+struct _GICppPropertyInterface
+{
   GTypeInterface iface;
 };
 

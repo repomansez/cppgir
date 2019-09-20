@@ -18,8 +18,7 @@ public:
 
   skip(const std::string &reason, int _cause = INVALID)
       : std::runtime_error(reason), cause(_cause)
-  {
-  }
+  {}
 };
 
 class ScopeGuard
@@ -128,13 +127,13 @@ public:
   }
 
   static std::string format(const std::string &first, const std::string &second,
-                            const std::string name)
+      const std::string name)
   {
     return first + ":" + second + ":" + name;
   }
 
   bool matches(const std::string &first, const std::string &second,
-               const std::vector<std::string> &options) const
+      const std::vector<std::string> &options) const
   {
     for (auto &&c : options) {
       // assemble string to match

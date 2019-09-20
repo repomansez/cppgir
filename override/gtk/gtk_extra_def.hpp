@@ -16,7 +16,7 @@ ListStoreExtra::new_type_() noexcept
   GType columns[] = {traits::gtype<Args>::get_type()...};
   return ListStoreBase::new_(G_N_ELEMENTS(columns), columns);
 };
-}
+} // namespace base
 
 } // namespace Gtk
 

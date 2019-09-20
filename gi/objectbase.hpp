@@ -13,7 +13,8 @@ namespace gi
 {
 namespace detail
 {
-struct GObjectFuncs {
+struct GObjectFuncs
+{
   static void *ref(void *data) { return g_object_ref(data); }
   static void *sink(void *data) { return g_object_ref_sink(data); }
   static void free(void *data) { g_object_unref(data); }
@@ -42,8 +43,7 @@ protected:
 public:
   Wrapper(decltype(data_) d = nullptr, bool own = true, bool sink = true)
       : data_(own ? d : (sink ? _sink(d) : _ref(d)))
-  {
-  }
+  {}
 
   ~Wrapper() { _deleter(data_); }
 
@@ -95,8 +95,7 @@ public:
 };
 
 class wrapper_tag
-{
-};
+{};
 
 template<typename CType, typename Funcs, GType GTYPE_>
 class WrapperBase : public Wrapper<Funcs>, public wrapper_tag
@@ -132,8 +131,7 @@ public:
 
   WrapperBase(BaseObjectType *p = nullptr, bool own = true, bool argout = true)
       : super_type(p, own, argout)
-  {
-  }
+  {}
 
   WrapperBase(const self &other) = default;
   WrapperBase(self &&other) = default;
@@ -142,8 +140,8 @@ public:
   self &operator=(self &&other) = default;
 
   template<typename Cpp>
-  static Cpp wrap(const typename Cpp::BaseObjectType *obj, bool own,
-                  bool argout)
+  static Cpp wrap(
+      const typename Cpp::BaseObjectType *obj, bool own, bool argout)
   {
     static_assert(sizeof(Cpp) == sizeof(self), "type wrap not supported");
     static_assert(std::is_base_of<self, Cpp>::value, "type wrap not supported");
@@ -155,7 +153,8 @@ public:
 typedef WrapperBase<void, GObjectFuncs, G_TYPE_NONE> ObjectBase;
 
 // foundation for Variant that will be generated
-struct GVariantFuncs {
+struct GVariantFuncs
+{
   static void *ref(void *data) { return g_variant_ref((GVariant *)data); }
   static void *sink(void *data) { return g_variant_ref_sink((GVariant *)data); }
   static void free(void *data) { g_variant_unref((GVariant *)data); }
@@ -166,6 +165,6 @@ typedef WrapperBase<GVariant, GVariantFuncs, G_TYPE_VARIANT> VariantWrapper;
 
 } // namespace detail
 
-} // namespace
+} // namespace gi
 
 #endif // OBJECTBASE_HPP

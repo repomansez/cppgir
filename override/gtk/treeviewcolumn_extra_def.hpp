@@ -14,9 +14,9 @@ class TreeViewColumnExtra : public GI_GTK_TREEVIEWCOLUMN_BASE
   typedef GI_GTK_TREEVIEWCOLUMN_BASE super;
 
 public:
-  static GI_INLINE_DECL Gtk::TreeViewColumn
-  new_(const std::string title = "", Gtk::CellRenderer = nullptr,
-       const std::map<std::string, int> = {}) noexcept;
+  static GI_INLINE_DECL Gtk::TreeViewColumn new_(const std::string title = "",
+      Gtk::CellRenderer = nullptr,
+      const std::map<std::string, int> = {}) noexcept;
 
 }; // class
 
@@ -25,7 +25,7 @@ public:
 
 } // namespace base
 
-} // namespace GLib
+} // namespace Gtk
 
 } // namespace repository
 

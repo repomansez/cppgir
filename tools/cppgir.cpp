@@ -32,8 +32,7 @@ class Generator
 public:
   Generator(GeneratorContext &_ctx, const std::vector<std::string> &girdirs)
       : ctx_(_ctx), girdirs_(girdirs)
-  {
-  }
+  {}
 
   std::string find_in_dir(const fs::path p, const std::string &ns) const
   {
@@ -141,7 +140,7 @@ die(const po::options_description &desc, const std::string &msg = "")
 
 static void
 addsplit(std::vector<std::string> &target, const std::string &src,
-         const std::string &seps = ":")
+    const std::string &seps = ":")
 {
   std::vector<std::string> tmp;
   boost::split(tmp, src, boost::is_any_of(seps));
@@ -206,7 +205,7 @@ main(int argc, char *argv[])
         po::command_line_parser(argc, argv).options(desc).positional(p).run(),
         vm);
     po::notify(vm);
-  } catch (const po::error&) {
+  } catch (const po::error &) {
     return die(desc);
   }
 
@@ -274,8 +273,8 @@ main(int argc, char *argv[])
 
   auto repo = Repository::new_();
   std::set<std::string> suppressions;
-  GeneratorContext ctx{options, *repo, match_ignore, match_suppress,
-                       suppressions};
+  GeneratorContext ctx{
+      options, *repo, match_ignore, match_suppress, suppressions};
   Generator gen(ctx, girdirs);
   try {
     for (auto &&g : girs)
@@ -286,7 +285,7 @@ main(int argc, char *argv[])
       std::vector<std::string> sup(suppressions.begin(), suppressions.end());
       sort(sup.begin(), sup.end());
       logger(Log::INFO, "writing {} suppressions to {}", sup.size(),
-             fpath_gen_suppress);
+          fpath_gen_suppress);
 
       std::ofstream fsup(fpath_gen_suppress);
       for (auto &&v : sup)

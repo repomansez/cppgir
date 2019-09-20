@@ -9,7 +9,8 @@ namespace gi
 {
 namespace detail
 {
-struct EnumValueTraits {
+struct EnumValueTraits
+{
   typedef GEnumClass class_type;
   typedef GEnumValue value_type;
 
@@ -32,7 +33,8 @@ struct EnumValueTraits {
   }
 };
 
-struct FlagsValueTraits {
+struct FlagsValueTraits
+{
   typedef GFlagsClass class_type;
   typedef GFlagsValue value_type;
 
@@ -86,8 +88,8 @@ public:
   EnumValue(EnumType v) : value_(Traits::get_value(get_class(), (int)v))
   {
     if (!value_)
-      throw std::invalid_argument("invalid value " +
-                                  std::to_string((unsigned)v));
+      throw std::invalid_argument(
+          "invalid value " + std::to_string((unsigned)v));
   }
 
   static self get_by_name(const std::string &name)
@@ -129,8 +131,7 @@ public:
 template<typename EnumType>
 using EnumValue = detail::EnumValue<EnumType, detail::EnumValueTraits>;
 
-template<
-    typename EnumType,
+template<typename EnumType,
     typename std::enable_if<traits::is_enumeration<EnumType>::value &&
                             traits::gtype<EnumType>::value>::type * = nullptr>
 inline EnumValue<EnumType>
@@ -143,8 +144,7 @@ value_info(EnumType v)
 template<typename EnumType>
 using FlagsValue = detail::EnumValue<EnumType, detail::FlagsValueTraits>;
 
-template<
-    typename EnumType,
+template<typename EnumType,
     typename std::enable_if<traits::is_bitfield<EnumType>::value &&
                             traits::gtype<EnumType>::value>::type * = nullptr>
 inline FlagsValue<EnumType>
@@ -155,73 +155,74 @@ value_info(EnumType v)
 
 // bitfield operation helpers
 template<typename FlagType,
-         typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
-             nullptr>
+    typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
+        nullptr>
 inline FlagType
 operator|(FlagType lhs, FlagType rhs)
 {
-  return static_cast<FlagType>(static_cast<unsigned>(lhs) |
-                               static_cast<unsigned>(rhs));
+  return static_cast<FlagType>(
+      static_cast<unsigned>(lhs) | static_cast<unsigned>(rhs));
 }
 
 template<typename FlagType,
-         typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
-             nullptr>
+    typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
+        nullptr>
 inline FlagType operator&(FlagType lhs, FlagType rhs)
 {
-  return static_cast<FlagType>(static_cast<unsigned>(lhs) &
-                               static_cast<unsigned>(rhs));
+  return static_cast<FlagType>(
+      static_cast<unsigned>(lhs) & static_cast<unsigned>(rhs));
 }
 
 template<typename FlagType,
-         typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
-             nullptr>
+    typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
+        nullptr>
 inline FlagType
 operator^(FlagType lhs, FlagType rhs)
 {
-  return static_cast<FlagType>(static_cast<unsigned>(lhs) ^
-                               static_cast<unsigned>(rhs));
+  return static_cast<FlagType>(
+      static_cast<unsigned>(lhs) ^ static_cast<unsigned>(rhs));
 }
 
 template<typename FlagType,
-         typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
-             nullptr>
-inline FlagType operator~(FlagType flags)
+    typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
+        nullptr>
+inline FlagType
+operator~(FlagType flags)
 {
   return static_cast<FlagType>(~static_cast<unsigned>(flags));
 }
 
 template<typename FlagType,
-         typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
-             nullptr>
+    typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
+        nullptr>
 inline FlagType &
 operator|=(FlagType &lhs, FlagType rhs)
 {
-  return (lhs = static_cast<FlagType>(static_cast<unsigned>(lhs) |
-                                      static_cast<unsigned>(rhs)));
+  return (lhs = static_cast<FlagType>(
+              static_cast<unsigned>(lhs) | static_cast<unsigned>(rhs)));
 }
 
 template<typename FlagType,
-         typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
-             nullptr>
+    typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
+        nullptr>
 inline FlagType &
 operator&=(FlagType &lhs, FlagType rhs)
 {
-  return (lhs = static_cast<FlagType>(static_cast<unsigned>(lhs) &
-                                      static_cast<unsigned>(rhs)));
+  return (lhs = static_cast<FlagType>(
+              static_cast<unsigned>(lhs) & static_cast<unsigned>(rhs)));
 }
 
 template<typename FlagType,
-         typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
-             nullptr>
+    typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
+        nullptr>
 inline FlagType &
 operator^=(FlagType &lhs, FlagType rhs)
 {
-  return (lhs = static_cast<FlagType>(static_cast<unsigned>(lhs) ^
-                                      static_cast<unsigned>(rhs)));
+  return (lhs = static_cast<FlagType>(
+              static_cast<unsigned>(lhs) ^ static_cast<unsigned>(rhs)));
 }
 
-} // namespace
+} // namespace gi
 
 /* NOTE:
  *

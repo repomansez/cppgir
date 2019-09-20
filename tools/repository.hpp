@@ -58,14 +58,14 @@ enum TYPE_TRAITS {
 };
 
 // some info on (argument) type
-struct TypeInfo {
+struct TypeInfo
+{
   TypeInfo() = default;
   TypeInfo(const std::string &_gir, const std::string &_cpp,
-           const std::string &_c, const std::string &_argtype, int _flags)
+      const std::string &_c, const std::string &_argtype, int _flags)
       : girname(_gir), cpptype(_cpp), dtype(_c), argtype(_argtype),
         flags(_flags), pdepth(flags & (TYPE_CLASS | TYPE_CONTAINER) ? 1 : 0)
-  {
-  }
+  {}
   // always qualified (if not predefined glib type)
   std::string girname;
   // always qualified (see below) as it might be used in class context
@@ -92,7 +92,8 @@ class Repository
 
 public:
   typedef std::string key_type;
-  struct mapped_type {
+  struct mapped_type
+  {
     typedef pt::ptree::value_type tree_type;
     std::unique_ptr<tree_type> tree;
     std::unique_ptr<TypeInfo> info;
@@ -104,8 +105,8 @@ public:
   void set_ns(const std::string _ns);
 
   // qualify girname, optionally wrt relative base
-  std::string qualify(const std::string &girname,
-                      const std::string &base = "") const;
+  std::string qualify(
+      const std::string &girname, const std::string &base = "") const;
 
   void add(const key_type &girname, const mapped_type::tree_type &n);
 

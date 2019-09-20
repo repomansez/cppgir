@@ -21,8 +21,7 @@ public:
   // using connection_impl::connection_impl;
   PadProbeConnection(gulong id, detail::connection_status s, Pad pad)
       : connection_impl(id, s), pad_(pad)
-  {
-  }
+  {}
 
   void disconnect() { pad_.remove_probe(id_); }
 
@@ -31,15 +30,15 @@ private:
 };
 
 template<typename T, typename LimitT = T>
-struct Range {
+struct Range
+{
   T min;
   T max;
 
   explicit constexpr Range(T _min = std::numeric_limits<LimitT>::min(),
-                           T _max = std::numeric_limits<LimitT>::max())
+      T _max = std::numeric_limits<LimitT>::max())
       : min(_min), max(_max)
-  {
-  }
+  {}
   constexpr bool operator==(const Range &other)
   {
     return min == other.min && max == other.max;
@@ -48,13 +47,13 @@ struct Range {
 };
 
 template<typename T>
-struct StepRange : public Range<T> {
+struct StepRange : public Range<T>
+{
   T step;
 
   explicit constexpr StepRange(T _min, T _max, T _step = 1)
       : Range<T>(_min, _max), step(_step)
-  {
-  }
+  {}
   constexpr bool operator==(const StepRange &other)
   {
     return Range<T>::operator==(*this, other) && step == other.step;
@@ -139,8 +138,8 @@ public:
     T &operator*()
     {
       if (result_ != IteratorResult::OK_ && result_ != IteratorResult::DONE_)
-        throw std::runtime_error("GstIterator error result " +
-                                 std::to_string((int)result_));
+        throw std::runtime_error(
+            "GstIterator error result " + std::to_string((int)result_));
       return value_;
     }
     void operator->() { return &value_; }
@@ -157,7 +156,8 @@ public:
 
 // GstValue helpers
 
-struct Bitmask {
+struct Bitmask
+{
   guint64 mask;
   constexpr Bitmask(guint64 _mask = 0) : mask(_mask) {}
   constexpr operator guint64() const { return mask; }
@@ -170,13 +170,13 @@ operator<<(std::ostream &out, const Bitmask &v)
   return out << std::showbase << std::hex << "Bitmask(" << (guint64)v << ')';
 }
 
-struct FlagSet {
+struct FlagSet
+{
   guint flags;
   guint mask;
   explicit constexpr FlagSet(guint _flags, guint _mask)
       : flags(_flags), mask(_mask)
-  {
-  }
+  {}
   constexpr bool operator==(const FlagSet &other)
   {
     return flags == other.flags && mask == other.mask;
@@ -192,7 +192,8 @@ operator<<(std::ostream &out, const FlagSet &v)
              << v.mask << ')';
 }
 
-struct Fraction {
+struct Fraction
+{
   gint num;
   gint den;
 
@@ -207,8 +208,8 @@ struct Fraction {
   Fraction operator*(const Fraction &other)
   {
     Fraction result;
-    if (gst_util_fraction_multiply(num, den, other.num, other.den, &result.num,
-                                   &result.den)) {
+    if (gst_util_fraction_multiply(
+            num, den, other.num, other.den, &result.num, &result.den)) {
       return result;
     } else {
       throw std::overflow_error("multiplying Fraction");
@@ -232,8 +233,8 @@ struct Fraction {
   Fraction operator+(const Fraction &other)
   {
     Fraction result;
-    if (gst_util_fraction_add(num, den, other.num, other.den, &result.num,
-                              &result.den)) {
+    if (gst_util_fraction_add(
+            num, den, other.num, other.den, &result.num, &result.den)) {
       return result;
     } else {
       throw std::overflow_error("adding Fraction");
@@ -269,7 +270,8 @@ using FractionRange = internal::Range<Fraction, int>;
 } // namespace Gst
 
 template<>
-struct declare_gtype_of<Gst::Bitmask> {
+struct declare_gtype_of<Gst::Bitmask>
+{
   static GType get_type() { return GST_TYPE_BITMASK; }
   static Gst::Bitmask get_value(const GValue *val)
   {
@@ -282,12 +284,13 @@ struct declare_gtype_of<Gst::Bitmask> {
 };
 
 template<>
-struct declare_gtype_of<Gst::FlagSet> {
+struct declare_gtype_of<Gst::FlagSet>
+{
   static GType get_type() { return GST_TYPE_FLAG_SET; }
   static Gst::FlagSet get_value(const GValue *val)
   {
-    return Gst::FlagSet(gst_value_get_flagset_flags(val),
-                        gst_value_get_flagset_mask(val));
+    return Gst::FlagSet(
+        gst_value_get_flagset_flags(val), gst_value_get_flagset_mask(val));
   }
   static void set_value(GValue *val, const Gst::FlagSet &r)
   {
@@ -296,12 +299,13 @@ struct declare_gtype_of<Gst::FlagSet> {
 };
 
 template<>
-struct declare_gtype_of<Gst::Fraction> {
+struct declare_gtype_of<Gst::Fraction>
+{
   static GType get_type() { return GST_TYPE_FRACTION; }
   static Gst::Fraction get_value(const GValue *val)
   {
     return Gst::Fraction(gst_value_get_fraction_numerator(val),
-                         gst_value_get_fraction_denominator(val));
+        gst_value_get_fraction_denominator(val));
   }
   static void set_value(GValue *val, const Gst::Fraction &f)
   {
@@ -310,7 +314,8 @@ struct declare_gtype_of<Gst::Fraction> {
 };
 
 template<>
-struct declare_gtype_of<Gst::FractionRange> {
+struct declare_gtype_of<Gst::FractionRange>
+{
   static GType get_type() { return GST_TYPE_FRACTION_RANGE; }
   static Gst::FractionRange get_value(const GValue *val)
   {
@@ -318,24 +323,25 @@ struct declare_gtype_of<Gst::FractionRange> {
     const GValue *vmax = gst_value_get_fraction_range_max(val);
     return Gst::FractionRange(
         Gst::Fraction(gst_value_get_fraction_numerator(vmin),
-                      gst_value_get_fraction_denominator(vmin)),
+            gst_value_get_fraction_denominator(vmin)),
         Gst::Fraction(gst_value_get_fraction_numerator(vmax),
-                      gst_value_get_fraction_denominator(vmax)));
+            gst_value_get_fraction_denominator(vmax)));
   }
   static void set_value(GValue *val, const Gst::FractionRange &f)
   {
-    gst_value_set_fraction_range_full(val, f.min.num, f.min.den, f.max.num,
-                                      f.max.den);
+    gst_value_set_fraction_range_full(
+        val, f.min.num, f.min.den, f.max.num, f.max.den);
   }
 };
 
 template<>
-struct declare_gtype_of<Gst::DoubleRange> {
+struct declare_gtype_of<Gst::DoubleRange>
+{
   static GType get_type() { return GST_TYPE_DOUBLE_RANGE; }
   static Gst::DoubleRange get_value(const GValue *val)
   {
     return Gst::DoubleRange(gst_value_get_double_range_min(val),
-                            gst_value_get_double_range_max(val));
+        gst_value_get_double_range_max(val));
   }
   static void set_value(GValue *val, const Gst::DoubleRange &r)
   {
@@ -344,13 +350,13 @@ struct declare_gtype_of<Gst::DoubleRange> {
 };
 
 template<>
-struct declare_gtype_of<Gst::IntRange> {
+struct declare_gtype_of<Gst::IntRange>
+{
   static GType get_type() { return GST_TYPE_INT_RANGE; }
   static Gst::IntRange get_value(const GValue *val)
   {
     return Gst::IntRange(gst_value_get_int_range_min(val),
-                         gst_value_get_int_range_max(val),
-                         gst_value_get_int_range_step(val));
+        gst_value_get_int_range_max(val), gst_value_get_int_range_step(val));
   }
   static void set_value(GValue *val, const Gst::IntRange &r)
   {
@@ -359,13 +365,14 @@ struct declare_gtype_of<Gst::IntRange> {
 };
 
 template<>
-struct declare_gtype_of<Gst::Int64Range> {
+struct declare_gtype_of<Gst::Int64Range>
+{
   static GType get_type() { return GST_TYPE_INT64_RANGE; }
   static Gst::Int64Range get_value(const GValue *val)
   {
     return Gst::Int64Range(gst_value_get_int64_range_min(val),
-                           gst_value_get_int64_range_max(val),
-                           gst_value_get_int64_range_step(val));
+        gst_value_get_int64_range_max(val),
+        gst_value_get_int64_range_step(val));
   }
   static void set_value(GValue *val, const Gst::Int64Range &r)
   {
@@ -377,7 +384,7 @@ struct declare_gtype_of<Gst::Int64Range> {
 
 inline repository::Gst::PadProbeConnection
 make_connection(gulong id, const repository::GLib::SourceFunc &func,
-                repository::Gst::Pad pad)
+    repository::Gst::Pad pad)
 {
   return repository::Gst::PadProbeConnection(id, func.connection(), pad);
 }

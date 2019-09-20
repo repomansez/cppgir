@@ -35,8 +35,7 @@ public:
         prop_firstname_(this, "firstname", "firstname", "firstname", ""),
         prop_lastname_(this, "lastname", "lastname", "lastname", ""),
         signal_trigger(this, "trigger")
-  {
-  }
+  {}
 
   // the public counterpart providing the same interface
   // as with any wrapped object's predefined properties

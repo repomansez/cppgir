@@ -24,7 +24,7 @@ public:
 
 } // namespace base
 
-} // namespace GLib
+} // namespace Gtk
 
 } // namespace repository
 

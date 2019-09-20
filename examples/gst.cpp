@@ -215,7 +215,7 @@ public:
     oss << "sample streams:  video=" << n_v << ", audio=" << n_a << std::endl;
     // show some tag info
     for (auto &&p :
-         std::map<std::string, int>{{"video", n_v}, {"audio", n_a}}) {
+        std::map<std::string, int>{{"video", n_v}, {"audio", n_a}}) {
       for (int i = 0; i < p.second; ++i) {
         // the argument's type should match the signal definition
         // (cast if needed to make it so)

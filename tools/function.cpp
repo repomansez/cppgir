@@ -11,7 +11,8 @@ namespace
 const int INDEX_RETURN{-5};
 const int INDEX_INSTANCE{-1};
 
-struct FunctionGenerator : public GeneratorBase {
+struct FunctionGenerator : public GeneratorBase
+{
   using Output = FunctionDefinition::Output;
 
   const ElementFunction &func;
@@ -45,14 +46,14 @@ struct FunctionGenerator : public GeneratorBase {
   };
   std::set<opt_nullable> do_nullable = {opt_nullable::DEFAULT};
 
-  struct Options {
+  struct Options
+  {
     opt_except except{};
     opt_output output{};
     opt_nullable nullable{};
     Options(opt_except _except, opt_output _output, opt_nullable _nullable)
         : except(_except), output(_output), nullable(_nullable)
-    {
-    }
+    {}
     Options() {}
   };
 
@@ -68,15 +69,16 @@ struct FunctionGenerator : public GeneratorBase {
   // collects generated declaration and implementation
   std::ostringstream oss_decl, oss_impl;
 
-  struct FunctionData : public FunctionDefinition {
+  struct FunctionData : public FunctionDefinition
+  {
     // (indexed as above)
     std::vector<decltype(cpp_decl)::mapped_type> cpp_decl_unfolded;
   };
 
 public:
   FunctionGenerator(GeneratorContext &_ctx, const std::string _ns,
-                    const ElementFunction &_func, const std::string &_klass,
-                    const std::string &_klasstype, std::set<std::string> &_deps)
+      const ElementFunction &_func, const std::string &_klass,
+      const std::string &_klasstype, std::set<std::string> &_deps)
       : GeneratorBase(_ctx, _ns), func(_func), kind(func.kind), klass(_klass),
         klasstype(_klasstype), deps(_deps)
   {
@@ -110,8 +112,8 @@ public:
     // check errors
     if (errors.size()) {
       auto reason = ignored ? "IGNORE" : "SKIP";
-      auto err = fmt::format("// {}; {}", reason,
-                             boost::algorithm::join(errors, ", "));
+      auto err = fmt::format(
+          "// {}; {}", reason, boost::algorithm::join(errors, ", "));
       oss_decl << err << std::endl;
       oss_impl << err << std::endl;
       return true;
@@ -216,7 +218,7 @@ public:
   // but on the other hand these checks catch some incorrect annotations
   // so some warning or discarding still has merit
   void verify_const_transfer(const ArgInfo &info, const std::string &transfer,
-                             const std::string &direction, bool /*wrap*/)
+      const std::string &direction, bool /*wrap*/)
   {
     auto ctype = info.ctype;
     // never mind in case of signal
@@ -232,7 +234,7 @@ public:
       auto level =
           check_suppression(ns, kind, func.c_id) ? Log::DEBUG : Log::WARNING;
       logger(level, "warning; {}; const transfer {} mismatch [{}]", func.c_id,
-             transfer, direction);
+          transfer, direction);
     }
 #if 0
     if ((flags & TYPE_BASIC) && (flags & TYPE_CLASS)) {
@@ -245,8 +247,7 @@ public:
   }
 
   bool process_param_in_callback(int param_no, const Parameter &pinfo,
-                                 const Options & /*options*/, FunctionData &def,
-                                 bool defaultable)
+      const Options & /*options*/, FunctionData &def, bool defaultable)
   {
     auto closure = pinfo.closure;
     auto scope = pinfo.scope;
@@ -276,8 +277,8 @@ public:
         auto girname = it->second.tinfo.girname;
         // mind qualification
         if (girname != GIR_GDESTROYNOTIFY)
-          throw skip("invalid callback destroy notify parameter type " +
-                     girname);
+          throw skip(
+              "invalid callback destroy notify parameter type " + girname);
       }
     }
     // there may be multiple callbacks, but they should not overlap
@@ -302,18 +303,18 @@ public:
     if (scope == SCOPE_CALL) {
       auto s = fmt::format("auto {} = {} ? unwrap (std::move ({}), "
                            "gi::scope_call) : nullptr",
-                           cbw_pname, pname, pname);
+          cbw_pname, pname, pname);
       def.pre_call.push_back(s);
       s = fmt::format("std::unique_ptr<std::remove_pointer<decltype({})>:"
                       ":type> {}_sp ({})",
-                      cbw_pname, cbw_pname, cbw_pname);
+          cbw_pname, cbw_pname, cbw_pname);
       def.pre_call.push_back(s);
     } else if (scope == SCOPE_NOTIFIED || scope == SCOPE_ASYNC) {
       auto pscope =
           scope == SCOPE_NOTIFIED ? "gi::scope_notified" : "gi::scope_async";
       def.pre_call.push_back(
           fmt::format("auto {} = {} ? unwrap (std::move ({}), {}) : nullptr",
-                      cbw_pname, pname, pname, pscope));
+              cbw_pname, pname, pname, pscope));
       if (destroy >= 0)
         def.c_call[destroy] =
             fmt::format("{} ? &{}->destroy : nullptr", cbw_pname, cbw_pname);
@@ -330,8 +331,7 @@ public:
 
   // returns defaultable status
   bool process_param_in_data(int param_no, const Parameter &pinfo,
-                             const Options &options, FunctionData &def,
-                             bool defaultable)
+      const Options &options, FunctionData &def, bool defaultable)
   {
     auto flags = pinfo.tinfo.flags;
     auto &pname = pinfo.name;
@@ -369,30 +369,29 @@ public:
         }
         callexp =
             fmt::format(GI_NS_SCOPED + "unwrap ({}, {}, gi::direction_in)",
-                        pname, get_transfer_parameter(transfer));
+                pname, get_transfer_parameter(transfer));
       }
     } else if (flags & TYPE_CONTAINER) {
       auto tmpvar = pname + "_w";
       auto unwrapvar = pname + "_i";
       std::string exp_data, exp_size, unwrapsetup;
       if (flags & TYPE_MAP) {
-        cpp_decl =
-            fmt::format("const std::map<{}, {}> & {}", tinfo.first.cpptype,
-                        tinfo.second.cpptype, pname);
+        cpp_decl = fmt::format("const std::map<{}, {}> & {}",
+            tinfo.first.cpptype, tinfo.second.cpptype, pname);
         unwrapsetup = fmt::format("auto & {} = {}", unwrapvar, pname);
       } else if ((flags & TYPE_LIST) || tinfo.zeroterminated) {
-        cpp_decl = fmt::format("const std::vector<{}> & {}",
-                               tinfo.first.cpptype, pname);
+        cpp_decl = fmt::format(
+            "const std::vector<{}> & {}", tinfo.first.cpptype, pname);
         auto ltype =
             (flags & TYPE_LIST)
                 ? tinfo.ctype.substr(0, tinfo.ctype.size() - 1)
                 : fmt::format("traits::ctype<{}>::type", tinfo.first.cpptype);
         unwrapsetup =
             fmt::format("auto {} = detail::make_list_unwrap_range<{}> ({})",
-                        unwrapvar, ltype, pname);
+                unwrapvar, ltype, pname);
       } else if (tinfo.fixedsize) {
-        cpp_decl = fmt::format("{} {}[{}]", tinfo.first.cpptype, pname,
-                               tinfo.fixedsize);
+        cpp_decl = fmt::format(
+            "{} {}[{}]", tinfo.first.cpptype, pname, tinfo.fixedsize);
         exp_data = pname;
         exp_size = std::to_string(tinfo.fixedsize);
       } else {
@@ -414,11 +413,11 @@ public:
             "auto {} = detail::make_list_unwrap_range ({}, {}, {})", unwrapvar,
             exp_data, exp_size, tinfo.zeroterminated ? "true" : "false");
       auto s = fmt::format("auto {} = unwrap ({}, {}, direction_in)", tmpvar,
-                           unwrapvar, get_transfer_parameter(pinfo.transfer));
+          unwrapvar, get_transfer_parameter(pinfo.transfer));
       def.pre_call.push_back(unwrapsetup);
       def.pre_call.push_back(s);
       callexp = fmt::format("{}.gobj_({})", tmpvar,
-                            (transfer != TRANSFER_NOTHING ? "true" : "false"));
+          (transfer != TRANSFER_NOTHING ? "true" : "false"));
       callexps.emplace_back(param_no, callexp);
     } else {
       throw std::logic_error("invalid flags");
@@ -452,13 +451,12 @@ public:
   }
 
   bool process_param_in(int param_no, const Parameter &pinfo,
-                        const Options &options, FunctionData &def,
-                        bool defaultable)
+      const Options &options, FunctionData &def, bool defaultable)
   {
     auto flags = pinfo.tinfo.flags;
 
-    verify_const_transfer(pinfo.tinfo, pinfo.transfer, pinfo.direction,
-                          kind == EL_CALLBACK);
+    verify_const_transfer(
+        pinfo.tinfo, pinfo.transfer, pinfo.direction, kind == EL_CALLBACK);
     if (pinfo.instance) {
       // check sanity
       assert(flags & TYPE_CLASS);
@@ -485,15 +483,15 @@ public:
     else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {
       return fmt::format("std::vector<{}>", info.first.cpptype);
     } else if (info.flags & TYPE_MAP) {
-      return fmt::format("std::map<{}, {}>", info.first.cpptype,
-                         info.second.cpptype);
+      return fmt::format(
+          "std::map<{}, {}>", info.first.cpptype, info.second.cpptype);
     } else {
       return info.cpptype;
     }
   }
 
   void process_param_out_array(int param_no, const Parameter &pinfo,
-                               const Options & /*options*/, FunctionData &def)
+      const Options & /*options*/, FunctionData &def)
   {
     auto pname = pinfo.name;
     auto &tinfo = pinfo.tinfo;
@@ -549,21 +547,21 @@ public:
       }
       // vexing parse parentheses
       def.pre_call.push_back(tname_cpp_def);
-      def.pre_call.push_back(fmt::format("std::vector<{}> {} (({}))", tname_cpp,
-                                         outvar, exp_size));
+      def.pre_call.push_back(fmt::format(
+          "std::vector<{}> {} (({}))", tname_cpp, outvar, exp_size));
       def.c_call[param_no] = fmt::format("{}.data()", outvar);
       if (length >= 0)
         def.c_call[length] = fmt::format("{}.size()", outvar);
       def.post_call.push_back(
           fmt::format("detail::wrap_array ({}.data(), {}, {}.size(), {})",
-                      outvar, get_transfer_parameter(transfer), outvar, pname));
+              outvar, get_transfer_parameter(transfer), outvar, pname));
     } else {
       auto tname_c = pname + "_ctype";
       if (pinfo.direction != DIR_RETURN) {
         // prepare an output parameter var
         def.pre_call.push_back(tname_cpp_def);
-        def.pre_call.push_back(fmt::format("typedef traits::ctype<{}>::type {}",
-                                           tname_cpp, tname_c));
+        def.pre_call.push_back(fmt::format(
+            "typedef traits::ctype<{}>::type {}", tname_cpp, tname_c));
         def.pre_call.push_back(fmt::format("{} *{}", tname_c, outvar));
         def.c_call[param_no] = fmt::format("({}) &{}", tinfo.ctype, outvar);
       } else {
@@ -609,9 +607,8 @@ public:
         def.post_call.push_back(
             fmt::format("{}.resize({})", cppoutvar, exp_size));
       }
-      def.post_call.push_back(
-          fmt::format("detail::wrap_array ({}, {}, {}, {})", outvar,
-                      get_transfer_parameter(transfer), exp_size, exp_outdata));
+      def.post_call.push_back(fmt::format("detail::wrap_array ({}, {}, {}, {})",
+          outvar, get_transfer_parameter(transfer), exp_size, exp_outdata));
       if (transfer != TRANSFER_NOTHING)
         def.post_call.push_back(fmt::format("g_free ({})", outvar));
     }
@@ -619,8 +616,7 @@ public:
 
   // returns defaultable status
   bool process_param_out(int param_no, const Parameter &pinfo,
-                         const Options &options, FunctionData &def,
-                         bool defaultable)
+      const Options &options, FunctionData &def, bool defaultable)
   {
     auto pname = pinfo.name;
     auto &tinfo = pinfo.tinfo;
@@ -629,8 +625,8 @@ public:
     auto &transfer = pinfo.transfer;
     bool inout = pinfo.direction == DIR_INOUT;
 
-    verify_const_transfer(tinfo, transfer, pinfo.direction,
-                          kind != EL_CALLBACK);
+    verify_const_transfer(
+        tinfo, transfer, pinfo.direction, kind != EL_CALLBACK);
     if (pinfo.instance)
       throw skip("instance out");
 
@@ -751,7 +747,7 @@ public:
   // process info to construct function
   // returns defaultable status
   bool process_param(int param_no, Parameter &pinfo, const Options &options,
-                     FunctionData &def, bool defaultable)
+      FunctionData &def, bool defaultable)
   {
     auto &tinfo = pinfo.tinfo;
     auto ctype = tinfo.ctype;
@@ -772,9 +768,9 @@ public:
     // g_main_context_query)
     if (kind != EL_SIGNAL && (argdepth != rpdepth) &&
         !((flags & TYPE_ARRAY) && (argdepth == rpdepth + 1) &&
-          !(tinfo.first.flags & TYPE_BOXED)))
+            !(tinfo.first.flags & TYPE_BOXED)))
       throw skip(fmt::format("inconsistent {} {} pointer depth ({} vs {})",
-                             pinfo.direction, pinfo.name, rpdepth, argdepth));
+          pinfo.direction, pinfo.name, rpdepth, argdepth));
     // now that has been checked, replace the declared type by deduced type
     pinfo.tinfo.ctype = pinfo.ptype;
 
@@ -782,7 +778,7 @@ public:
     // processing various checks to bail out early
     if (def.c_call.find(param_no) != def.c_call.end()) {
       logger(Log::LOG, "call fragment for parameter {} already specified",
-             param_no);
+          param_no);
       return false;
     } else if (kind != EL_CALLBACK && kind != EL_SIGNAL &&
                referenced.count(param_no)) {
@@ -824,10 +820,10 @@ public:
     return defaultable;
   }
 
-  std::string
-  join_outputs(const std::vector<FunctionDefinition::Output> &outputs,
-               std::string FunctionDefinition::Output::*m,
-               std::string (*transform)(std::string) = nullptr)
+  std::string join_outputs(
+      const std::vector<FunctionDefinition::Output> &outputs,
+      std::string FunctionDefinition::Output::*m,
+      std::string (*transform)(std::string) = nullptr)
   {
     std::vector<std::string> temp;
     for (auto &&o : outputs)
@@ -835,8 +831,8 @@ public:
     return boost::algorithm::join(temp, ", ");
   }
 
-  void make_function(const Options &options, const FunctionData &def,
-                     const std::string &fname)
+  void make_function(
+      const Options &options, const FunctionData &def, const std::string &fname)
   {
     auto &name = func.name;
     // determine return type
@@ -844,8 +840,8 @@ public:
     if (def.cpp_outputs.size() == 1) {
       cpp_ret = def.cpp_outputs[0].type;
     } else if (def.cpp_outputs.size() > 1) {
-      cpp_ret = fmt::format("std::tuple<{}>",
-                            join_outputs(def.cpp_outputs, &Output::type));
+      cpp_ret = fmt::format(
+          "std::tuple<{}>", join_outputs(def.cpp_outputs, &Output::type));
     }
     const auto &cpp_decl = def.cpp_decl_unfolded;
     // generate based on type
@@ -856,7 +852,7 @@ public:
       cpp_decls.insert(cpp_decls.begin(), qualify(klasstype, TYPE_OBJECT));
       std::replace(decl_name.begin(), decl_name.end(), '-', '_');
       auto ret = fmt::format("gi::signal_proxy<{}({})>", cpp_ret,
-                             boost::algorithm::join(cpp_decls, ", "));
+          boost::algorithm::join(cpp_decls, ", "));
       oss_decl << boost::format(
                       "%1% signal_%2%()\n{ return %1% (*this, \"%3%\"); }") %
                       ret % decl_name % name
@@ -866,17 +862,16 @@ public:
         auto prefix =
             impl ? EMPTY
                  : (kind == EL_VIRTUAL_METHOD
-                        ? "virtual "
-                        : ((kind != EL_METHOD) && klass.size() ? "static "
-                                                               : ""));
+                           ? "virtual "
+                           : ((kind != EL_METHOD) && klass.size() ? "static "
+                                                                  : ""));
         auto klprefix = klass.size() && impl ? klass + "::" : "";
         auto pure = (kind == EL_VIRTUAL_METHOD && !impl ? " = 0" : "");
         if (!impl)
           prefix += GI_INLINE + ' ';
         auto sig =
             prefix +
-            fmt::format(
-                "{} {}{} ({}){}{}{}", cpp_ret, klprefix,
+            fmt::format("{} {}{} ({}){}{}{}", cpp_ret, klprefix,
                 unreserve(fname, kind == EL_VIRTUAL_METHOD),
                 boost::algorithm::join(cpp_decl, ", "),
                 (const_method ? " const" : ""),
@@ -892,15 +887,15 @@ public:
       std::vector<std::string> temp;
       for (auto &&e : def.c_call)
         temp.emplace_back(e.second);
-      auto call = fmt::format("{} ({})", def.c_callee,
-                              boost::algorithm::join(temp, ", "));
+      auto call = fmt::format(
+          "{} ({})", def.c_callee, boost::algorithm::join(temp, ", "));
       call = fmt::format(def.ret_format, call);
       std::string returns;
       if (def.cpp_outputs.size() == 1) {
         returns = fmt::format("return {};", def.cpp_outputs[0].value);
       } else if (def.cpp_outputs.size() > 1) {
         returns = fmt::format("return std::make_tuple ({});",
-                              join_outputs(def.cpp_outputs, &Output::value));
+            join_outputs(def.cpp_outputs, &Output::value));
       }
       oss_impl << "{" << std::endl;
       // prevent calling NULL in case of vmethod
@@ -912,8 +907,8 @@ public:
         // sub-subclass does not override the default virtual method,
         // the return value here is a bit nasty and hoping for the best
         // (though *mm does no better here) ...
-        auto retexp = fmt::format("return {};",
-                                  cpp_ret == CPP_VOID ? EMPTY : cpp_ret + "{}");
+        auto retexp = fmt::format(
+            "return {};", cpp_ret == CPP_VOID ? EMPTY : cpp_ret + "{}");
         retexp = fmt::format("if (!{}) {}", func.functionexp, retexp);
         oss_impl << indent << retexp << std::endl;
       }
@@ -931,9 +926,9 @@ public:
       std::vector<std::string> transfers;
       for (auto &&t : def.transfers)
         transfers.emplace_back(get_transfer_parameter(t, true));
-      oss_decl << fmt::format(
-                      "typedef {}callback<{}({}), {}> {}", GI_NS_DETAIL_SCOPED,
-                      cpp_ret, boost::algorithm::join(cpp_decl, ", "),
+      oss_decl << fmt::format("typedef {}callback<{}({}), {}> {}",
+                      GI_NS_DETAIL_SCOPED, cpp_ret,
+                      boost::algorithm::join(cpp_decl, ", "),
                       boost::algorithm::join(transfers, ", "), unreserve(name))
                << ";" << std::endl;
     }
@@ -945,7 +940,8 @@ public:
 
     bool callee = kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD;
     // pass over parameters to collect info to assemble signature
-    struct signature {
+    struct signature
+    {
       std::string c_ret;
       std::vector<std::string> c_decl;
     };
@@ -1072,8 +1068,8 @@ public:
     auto make_declaration = [&](bool def, const std::string name,
                                 const signature &sig) {
       auto c_sig_fmt = !def ? "{} {} ({})" : "typedef {} (*{}) ({})";
-      return fmt::format(c_sig_fmt, sig.c_ret, name,
-                         boost::algorithm::join(sig.c_decl, ", "));
+      return fmt::format(
+          c_sig_fmt, sig.c_ret, name, boost::algorithm::join(sig.c_decl, ", "));
     };
 
     if (kind != EL_SIGNAL) {
@@ -1092,8 +1088,8 @@ public:
 
     auto make_definition = [&](Options options) {
       logger(Log::LOG, "generating {} with except {}, output {}, nullable {}",
-             func.c_id, (int)options.except, (int)options.output,
-             (int)options.nullable);
+          func.c_id, (int)options.except, (int)options.output,
+          (int)options.nullable);
       FunctionData def;
       def.c_callee = func.functionexp;
 
@@ -1104,8 +1100,7 @@ public:
         std::string call_wrap_v = "call_wrap_v";
         def.pre_call.push_back(make_declaration(true, call_wrap_t, sig_ptype));
         def.pre_call.push_back(fmt::format("{} {} = ({}) {}", call_wrap_t,
-                                           call_wrap_v, call_wrap_t,
-                                           def.c_callee));
+            call_wrap_v, call_wrap_t, def.c_callee));
         def.c_callee = call_wrap_v;
       }
 
@@ -1215,7 +1210,7 @@ public:
               d = std::regex_replace(d, re_const, EMPTY);
             if (signatures.count(cpp_sig)) {
               logger(Log::DEBUG,
-                     "discarding duplicate signature for " + func.c_id);
+                  "discarding duplicate signature for " + func.c_id);
             } else {
               auto fname =
                   !callee && !func.shadows.empty() ? func.shadows : name;
@@ -1233,8 +1228,8 @@ public:
   }
 
   FunctionDefinition process(const pt::ptree::value_type *entry,
-                             const std::vector<Parameter> *params,
-                             std::ostream &out, std::ostream &impl)
+      const std::vector<Parameter> *params, std::ostream &out,
+      std::ostream &impl)
   {
     assert(!params || !entry);
 
@@ -1281,7 +1276,7 @@ public:
   }
 };
 
-} // namespace (anonymous)
+} // namespace
 
 // process a function (or alike) and callback
 //
@@ -1296,10 +1291,9 @@ public:
 // / constructor returns: last processed function definition (possibly only 1)
 FunctionDefinition
 process_element_function(GeneratorContext &_ctx, const std::string _ns,
-                         const pt::ptree::value_type &entry, std::ostream &out,
-                         std::ostream &impl, const std::string &klass,
-                         const std::string &klasstype,
-                         std::set<std::string> &deps)
+    const pt::ptree::value_type &entry, std::ostream &out, std::ostream &impl,
+    const std::string &klass, const std::string &klasstype,
+    std::set<std::string> &deps)
 {
   ElementFunction func;
 
@@ -1309,8 +1303,8 @@ process_element_function(GeneratorContext &_ctx, const std::string _ns,
   auto &name = func.name = get_name(node);
   auto c_name = (kind == EL_SIGNAL || kind == EL_VIRTUAL_METHOD)
                     ? name
-                    : get_attribute(node, kind == EL_CALLBACK ? AT_CTYPE
-                                                              : AT_CIDENTIFIER);
+                    : get_attribute(node,
+                          kind == EL_CALLBACK ? AT_CTYPE : AT_CIDENTIFIER);
   func.c_id = (kind == EL_VIRTUAL_METHOD) ? klasstype + "::" + c_name : c_name;
   func.functionexp = kind == EL_VIRTUAL_METHOD
                          ? fmt::format("get_struct_()->{}", c_name)
@@ -1325,11 +1319,9 @@ process_element_function(GeneratorContext &_ctx, const std::string _ns,
 
 FunctionDefinition
 process_element_function(GeneratorContext &_ctx, const std::string _ns,
-                         const ElementFunction &func,
-                         const std::vector<Parameter> &params,
-                         std::ostream &out, std::ostream &impl,
-                         const std::string &klass, const std::string &klasstype,
-                         std::set<std::string> &deps)
+    const ElementFunction &func, const std::vector<Parameter> &params,
+    std::ostream &out, std::ostream &impl, const std::string &klass,
+    const std::string &klasstype, std::set<std::string> &deps)
 {
   FunctionGenerator gen(_ctx, _ns, func, klass, klasstype, deps);
   return gen.process(nullptr, &params, out, impl);

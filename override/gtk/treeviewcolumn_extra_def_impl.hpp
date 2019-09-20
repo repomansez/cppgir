@@ -11,7 +11,7 @@ namespace base
 {
 Gtk::TreeViewColumn
 TreeViewColumnExtra::new_(const std::string title, Gtk::CellRenderer renderer,
-                          const std::map<std::string, int> attribs) noexcept
+    const std::map<std::string, int> attribs) noexcept
 {
   auto result = TreeViewColumnBase::new_();
   result.set_title(title);
@@ -26,7 +26,7 @@ TreeViewColumnExtra::new_(const std::string title, Gtk::CellRenderer renderer,
 
 } // namespace base
 
-} // namespace GLib
+} // namespace Gtk
 
 } // namespace repository
 

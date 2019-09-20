@@ -46,8 +46,8 @@ main(int argc, char ** /*argv*/)
   auto connection = Gio::bus_get_sync(bustype);
 
   connection.call("org.freedesktop.DBus", "/org/freedesktop/DBus",
-                  "org.freedesktop.DBus", "ListNames", nullptr, nullptr,
-                  Gio::DBusCallFlags::NONE_, -1, nullptr, on_reply);
+      "org.freedesktop.DBus", "ListNames", nullptr, nullptr,
+      Gio::DBusCallFlags::NONE_, -1, nullptr, on_reply);
 
   loop = GLib::MainLoop::new_();
   loop.run();

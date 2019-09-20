@@ -12,7 +12,8 @@ GType gi_cpp_gbexample_get_type();
 
 /* G_TYPE_BOXED example */
 
-typedef struct _GBExample {
+typedef struct _GBExample
+{
   int data;
 } GBExample;
 
@@ -20,7 +21,8 @@ GBExample *gi_cpp_gbexample_new();
 
 /* plain struct example */
 
-typedef struct _CBExample {
+typedef struct _CBExample
+{
   int data;
 } CBExample;
 

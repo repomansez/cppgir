@@ -41,8 +41,8 @@ unknown_signal_error(GType tp, const std::string &name)
 }
 
 inline std::logic_error
-invalid_signal_callback_error(GType tp, const std::string &name,
-                              const std::string &_msg)
+invalid_signal_callback_error(
+    GType tp, const std::string &name, const std::string &_msg)
 {
   auto n = g_type_name(tp);
   auto msg = std::string("invalid callback for signal ") + n + "::" + name +
@@ -99,17 +99,16 @@ class Error : public std::runtime_error, public detail::Error
 public:
   Error(GError *obj = nullptr, bool own = true, bool copy = true)
       : super(make_message(obj)), detail::Error(obj, own, copy)
-  {
-  }
+  {}
 
   // GError* g_error_new_literal (GQuark domain, gint code, const gchar*
   // message);
-  static inline Error new_literal(GQuark domain, gint code,
-                                  const std::string &message)
+  static inline Error new_literal(
+      GQuark domain, gint code, const std::string &message)
   {
-    return Error(g_error_new_literal(domain, code,
-                                     gi::unwrap(message, gi::transfer_none)),
-                 true, true);
+    return Error(g_error_new_literal(
+                     domain, code, gi::unwrap(message, gi::transfer_none)),
+        true, true);
   }
 
   // GError* g_error_copy (const GError* error);
@@ -127,7 +126,8 @@ public:
 } // namespace GLib
 
 template<>
-struct declare_cpptype_of<GError> {
+struct declare_cpptype_of<GError>
+{
   typedef GLib::Error type;
 };
 

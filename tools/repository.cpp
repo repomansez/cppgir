@@ -4,13 +4,11 @@
 #include <set>
 #include <unordered_map>
 
-static std::set<std::string> basic_types{
-    "gchar",   "guchar",   "gshort",   "gushort",       "gint",
-    "guint",   "glong",    "gulong",   "gssize",        "gsize",
-    "gintptr", "guintptr", "gpointer", "gconstpointer", "gboolean",
-    "gint8",   "gint16",   "guint8",   "guint16",       "gint32",
-    "guint32", "gint64",   "guint64",  "gfloat",        "gdouble",
-    "GType",   "utf8",     "filename", "std::string",   "gunichar"};
+static std::set<std::string> basic_types{"gchar", "guchar", "gshort", "gushort",
+    "gint", "guint", "glong", "gulong", "gssize", "gsize", "gintptr",
+    "guintptr", "gpointer", "gconstpointer", "gboolean", "gint8", "gint16",
+    "guint8", "guint16", "gint32", "guint32", "gint64", "guint64", "gfloat",
+    "gdouble", "GType", "utf8", "filename", "std::string", "gunichar"};
 
 class RepositoryPriv : public Repository
 {
@@ -42,42 +40,42 @@ public:
       }
       auto argtype =
           (girname.find("pointer") != girname.npos) ? "void*" : ctype;
-      index.emplace(girname, mapped_type{nullptr, std::make_unique<TypeInfo>(
-                                                      girname, cpptype, ctype,
-                                                      argtype, flags)});
+      index.emplace(
+          girname, mapped_type{nullptr, std::make_unique<TypeInfo>(girname,
+                                            cpptype, ctype, argtype, flags)});
     }
     // void case
-    index.emplace(GIR_VOID, mapped_type{nullptr, std::make_unique<TypeInfo>(
-                                                     GIR_VOID, CPP_VOID, EMPTY,
-                                                     CPP_VOID, TYPE_BASIC)});
+    index.emplace(GIR_VOID,
+        mapped_type{nullptr, std::make_unique<TypeInfo>(GIR_VOID, CPP_VOID,
+                                 EMPTY, CPP_VOID, TYPE_BASIC)});
 
     // other special and pre-defined cases
     std::vector<std::tuple<std::string, std::string, std::string, int>> pre{
         {std::make_tuple("GLib.List", "GList", "GList", TYPE_LIST)},
         {std::make_tuple("GLib.SList", "GSList", "GSList", TYPE_LIST)},
-        {std::make_tuple("GLib.HashTable", "GHashTable", "GHashTable",
-                         TYPE_MAP)},
+        {std::make_tuple(
+            "GLib.HashTable", "GHashTable", "GHashTable", TYPE_MAP)},
         {std::make_tuple("GObject.Value", "GObject::Value", "GValue",
-                         TYPE_CLASS | TYPE_BOXED)},
-        {std::make_tuple("GLib.Error", "GLib::Error", "GError",
-                         TYPE_CLASS | TYPE_BOXED)},
+            TYPE_CLASS | TYPE_BOXED)},
+        {std::make_tuple(
+            "GLib.Error", "GLib::Error", "GError", TYPE_CLASS | TYPE_BOXED)},
         // avoid namespace mishap
         {std::make_tuple("GObject.Object", "GObject::Object", "GObject",
-                         TYPE_CLASS | TYPE_OBJECT)},
+            TYPE_CLASS | TYPE_OBJECT)},
         // pretend is like object
         {std::make_tuple("GObject.ParamSpec", "GObject::ParamSpec",
-                         "GParamSpec", TYPE_CLASS)}};
+            "GParamSpec", TYPE_CLASS)}};
     for (auto &&e : pre) {
       // qualify argtype to avoid name conflicts
-      auto ti = std::make_unique<TypeInfo>(
-          std::get<0>(e), std::get<1>(e), std::get<2>(e),
-          GI_SCOPE + std::get<2>(e) + "*", std::get<3>(e) | TYPE_PREDEFINED);
+      auto ti = std::make_unique<TypeInfo>(std::get<0>(e), std::get<1>(e),
+          std::get<2>(e), GI_SCOPE + std::get<2>(e) + "*",
+          std::get<3>(e) | TYPE_PREDEFINED);
       auto girname = ti->girname;
       index.emplace(girname, mapped_type{nullptr, std::move(ti)});
     }
-    auto ti = std::make_unique<TypeInfo>(
-        "GLib.DestroyNotify", "GLib::DestroyNotify", GDESTROYNOTIFY,
-        GDESTROYNOTIFY, TYPE_CALLBACK | TYPE_PREDEFINED);
+    auto ti =
+        std::make_unique<TypeInfo>("GLib.DestroyNotify", "GLib::DestroyNotify",
+            GDESTROYNOTIFY, GDESTROYNOTIFY, TYPE_CALLBACK | TYPE_PREDEFINED);
     auto girname = ti->girname;
     index.emplace(girname, mapped_type{nullptr, std::move(ti)});
   }
@@ -254,11 +252,10 @@ Repository::add(const key_type &girname, const mapped_type::tree_type &n)
       if (keep_node)
         xmlinfo = std::make_unique<mapped_type::tree_type>(n);
 
-      mapped_type entry = {std::move(xmlinfo),
-                           keep_info
-                               ? std::make_unique<TypeInfo>(
-                                     qualified, cpptype, ctype, argtype, flags)
-                               : nullptr};
+      mapped_type entry = {
+          std::move(xmlinfo), keep_info ? std::make_unique<TypeInfo>(qualified,
+                                              cpptype, ctype, argtype, flags)
+                                        : nullptr};
       it = std::get<0>(
           self.index.emplace(std::move(qualified), std::move(entry)));
     }

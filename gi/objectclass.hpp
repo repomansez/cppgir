@@ -17,7 +17,7 @@ namespace GObject
 {
 enum class SignalFlags;
 }
-}
+} // namespace repository
 
 namespace detail
 {
@@ -70,8 +70,8 @@ protected:
 class InterfaceClass : public virtual ObjectBaseClass
 {
 protected:
-  static void add_interface(GType class_type, GType itf_type,
-                            GInterfaceInitFunc itf_init)
+  static void add_interface(
+      GType class_type, GType itf_type, GInterfaceInitFunc itf_init)
   {
     GInterfaceInfo itf_info = {
         itf_init, // interface_init
@@ -92,7 +92,7 @@ protected:
   static void register_interface(GType class_type)
   {
     add_interface(class_type, InterfaceDef::instance_type::get_type_(),
-                  InterfaceDef::interface_init);
+        InterfaceDef::interface_init);
   }
 
   InterfaceImpl() { request_interface(InterfaceImpl::register_interface); }
@@ -154,8 +154,8 @@ using repository::GObject::ParamSpec;
 
 typedef std::map<std::string, std::pair<PropertyBase *, ParamSpec>> properties;
 
-inline void property_class_init(ObjectClass *impl, gpointer g_class,
-                                gpointer class_data);
+inline void property_class_init(
+    ObjectClass *impl, gpointer g_class, gpointer class_data);
 
 class ObjectClass : public virtual ObjectBaseClass
 {
@@ -164,7 +164,8 @@ public:
   typedef GObjectClass class_type;
 
 protected:
-  struct ClassInitNode {
+  struct ClassInitNode
+  {
     GClassInitFunc self;
     const ClassInitNode *child;
   };
@@ -183,7 +184,8 @@ private:
   }
 
   typedef std::vector<GClassInitFunc> class_inits_t;
-  struct class_data_t {
+  struct class_data_t
+  {
     std::unique_ptr<class_inits_t> class_inits;
     const properties *props;
     ObjectClass *impl;
@@ -205,8 +207,8 @@ private:
   }
 
   GType register_type(GType base_type, const std::string &klassname,
-                      const ClassInitNode &init_node,
-                      const interface_inits_t &itfs, const properties &props)
+      const ClassInitNode &init_node, const interface_inits_t &itfs,
+      const properties &props)
   {
     auto custom_name = std::string(CLASS_PREFIX) + canonical_name(klassname);
 
@@ -258,8 +260,8 @@ private:
         nullptr, // value_table
     };
 
-    custom_type = g_type_register_static(base_type, custom_name.c_str(),
-                                         &derived_info, GTypeFlags(0));
+    custom_type = g_type_register_static(
+        base_type, custom_name.c_str(), &derived_info, GTypeFlags(0));
 
     // handle interfaces
     for (auto &&itf : itfs)
@@ -278,9 +280,9 @@ private:
 
 protected:
   ObjectClass(GType parent, const std::string &klassname,
-              const ClassInitNode &node,
-              const repository::GObject::construct_params &params,
-              const properties &props)
+      const ClassInitNode &node,
+      const repository::GObject::construct_params &params,
+      const properties &props)
   {
     GType gtype = register_type(parent, klassname, node, itfs, props);
     itfs.clear();
@@ -316,12 +318,11 @@ protected:
 
 public:
   ObjectClass(const std::type_info &ti,
-              const repository::GObject::construct_params &params = {},
-              const properties &props = {})
+      const repository::GObject::construct_params &params = {},
+      const properties &props = {})
       : ObjectClass(instance_type::get_type_(), ti.name(),
-                    {class_init, nullptr}, params, props)
-  {
-  }
+            {class_init, nullptr}, params, props)
+  {}
 
   operator Object() { return gi::wrap(gobject_, transfer_none, direction_out); }
 
@@ -358,23 +359,21 @@ protected:
 
   // constructor to be used by custom subclass
   ClassTemplate(const std::type_info &ti,
-                const repository::GObject::construct_params &params = {},
-                const properties &props = {})
+      const repository::GObject::construct_params &params = {},
+      const properties &props = {})
       : Interfaces(instance_type_t::get_type_())...,
         BaseClass(instance_type_t::get_type_(), ti.name(),
-                  {&ClassDef::class_init, nullptr}, params, props)
-  {
-  }
+            {&ClassDef::class_init, nullptr}, params, props)
+  {}
 
   // constructor for inner inheritance chain
   ClassTemplate(GType base, const std::string &klassname,
-                const ObjectClass::ClassInitNode &node,
-                const repository::GObject::construct_params &params,
-                const properties &props)
+      const ObjectClass::ClassInitNode &node,
+      const repository::GObject::construct_params &params,
+      const properties &props)
       : Interfaces(instance_type_t::get_type_())...,
         BaseClass(base, klassname, {ClassDef::class_init, &node}, params, props)
-  {
-  }
+  {}
 
 public:
   class_type_t *gobj_klass() { return (class_type_t *)BaseClass::gobj_klass(); }
@@ -392,9 +391,9 @@ public:
 
 protected:
   ObjectImpl(const std::type_info &ti,
-             const repository::GObject::construct_params &params =
-                 repository::GObject::construct_params{},
-             const properties &props = properties{})
+      const repository::GObject::construct_params &params =
+          repository::GObject::construct_params{},
+      const properties &props = properties{})
       : ClassT(ti, params, props)
   { // link object ptrs (untracked by ObjectBase)
     this->data_ = this->gobject_;
@@ -411,12 +410,14 @@ template<typename C, typename T, typename RetTransfer, typename... Transfer>
 struct method_wrapper;
 
 template<typename C, typename R, typename... Args, typename RetTransfer,
-         typename... Transfers>
-struct method_wrapper<C, R (*)(Args...), RetTransfer, Transfers...> {
+    typename... Transfers>
+struct method_wrapper<C, R (*)(Args...), RetTransfer, Transfers...>
+{
 private:
   typedef R (C::*member_type)(Args...);
 
-  struct caller_data {
+  struct caller_data
+  {
     C *this_;
     const member_type m;
   };
@@ -428,9 +429,9 @@ private:
 
 public:
   template<member_type m>
-  static typename traits::ctype<R>::type
-  wrapper(typename traits::ctype<typename C::instance_type>::type p,
-          typename traits::ctype<Args>::type... args)
+  static typename traits::ctype<R>::type wrapper(
+      typename traits::ctype<typename C::instance_type>::type p,
+      typename traits::ctype<Args>::type... args)
   {
     ObjectClass *oc = ObjectClass::instance((GObject *)p);
     C *c = dynamic_cast<C *>(oc);
@@ -465,8 +466,8 @@ class PropertyBase
     return g_quark_from_string(str.c_str());
   }
 
-  static PropertyBase *get_instance(GObject *object, GParamSpec *pspec,
-                                    guint prop_id)
+  static PropertyBase *get_instance(
+      GObject *object, GParamSpec *pspec, guint prop_id)
   {
     auto impl = ObjectClass::instance(object);
     auto poffset = g_param_spec_get_qdata(pspec, get_instance_quark(prop_id));
@@ -474,8 +475,8 @@ class PropertyBase
                    : nullptr;
   }
 
-  static void get_property(GObject *object, guint prop_id, GValue *value,
-                           GParamSpec *pspec)
+  static void get_property(
+      GObject *object, guint prop_id, GValue *value, GParamSpec *pspec)
   {
     auto prop = get_instance(object, pspec, prop_id);
     if (prop) {
@@ -485,8 +486,8 @@ class PropertyBase
     }
   }
 
-  static void set_property(GObject *object, guint prop_id, const GValue *value,
-                           GParamSpec *pspec)
+  static void set_property(
+      GObject *object, guint prop_id, const GValue *value, GParamSpec *pspec)
   {
     auto prop = get_instance(object, pspec, prop_id);
     if (prop) {
@@ -498,8 +499,7 @@ class PropertyBase
 
 public:
   static void install_property(ObjectClass *impl, GObjectClass *klass,
-                               self_type *self, ParamSpec pspec,
-                               const std::string &name = "")
+      self_type *self, ParamSpec pspec, const std::string &name = "")
   {
     g_return_if_fail(impl);
     g_return_if_fail(klass);
@@ -529,8 +529,8 @@ public:
 
   virtual ~PropertyBase() {}
 
-  static void class_init(ObjectClass *impl, gpointer g_class,
-                         gpointer class_data)
+  static void class_init(
+      ObjectClass *impl, gpointer g_class, gpointer class_data)
   {
     auto klass = (GObjectClass *)g_class;
     auto props = (properties *)class_data;
@@ -584,10 +584,10 @@ class property : protected property_proxy<T>, public PropertyBase
 
 public:
   template<typename... Args,
-           typename std::enable_if<sizeof...(Args) != 1>::type * = nullptr>
+      typename std::enable_if<sizeof...(Args) != 1>::type * = nullptr>
   property(ObjectClass *impl, Args &&... args)
-      : property_proxy<T>((Object)(*impl),
-                          ParamSpec::new_<T>(std::forward<Args>(args)...))
+      : property_proxy<T>(
+            (Object)(*impl), ParamSpec::new_<T>(std::forward<Args>(args)...))
   {
     add_property(impl, this->pspec_.get_name());
   }
@@ -636,10 +636,9 @@ class property_read : public property<T>
 public:
   template<typename... Args>
   property_read(ObjectClass *impl, Args &&... args)
-      : property<T>(impl, std::forward<Args>(args)...,
-                    ParamFlags(G_PARAM_READABLE))
-  {
-  }
+      : property<T>(
+            impl, std::forward<Args>(args)..., ParamFlags(G_PARAM_READABLE))
+  {}
 
   property_proxy_read<T> get_proxy() const
   {
@@ -653,10 +652,9 @@ class property_write : public property<T>
 public:
   template<typename... Args>
   property_write(ObjectClass *impl, Args &&... args)
-      : property<T>(impl, std::forward<Args>(args)...,
-                    ParamFlags(G_PARAM_WRITABLE))
-  {
-  }
+      : property<T>(
+            impl, std::forward<Args>(args)..., ParamFlags(G_PARAM_WRITABLE))
+  {}
 
   property_proxy_write<T> get_proxy() const
   {
@@ -685,12 +683,12 @@ class signal<R(Instance, Args...), Base>
     const GType ret_type = traits::gtype<R>::get_type();
     // TODO accumulator
     return g_signal_newv(name.c_str(), itype, (GSignalFlags)flags, nullptr,
-                         nullptr, nullptr, nullptr, ret_type, nparams, types);
+        nullptr, nullptr, nullptr, ret_type, nparams, types);
   }
 
 public:
-  signal(Base *owner, const std::string &name,
-         SignalFlags flags = (SignalFlags)0)
+  signal(
+      Base *owner, const std::string &name, SignalFlags flags = (SignalFlags)0)
       : super(*owner, name)
   {
     const GType itype = owner->gobj_type_();

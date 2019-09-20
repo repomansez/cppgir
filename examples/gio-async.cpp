@@ -14,7 +14,8 @@ class context_scheduler : public boost::fibers::algo::round_robin
   typedef context_scheduler self;
   typedef boost::fibers::algo::round_robin super;
 
-  struct src : GSource {
+  struct src : GSource
+  {
     self *scheduler;
   };
 
@@ -32,8 +33,8 @@ class context_scheduler : public boost::fibers::algo::round_robin
     return s->scheduler->prepare_;
   }
 
-  static gboolean src_dispatch(GSource *source, GSourceFunc /*callback*/,
-                               gpointer /*user_data*/)
+  static gboolean src_dispatch(
+      GSource *source, GSourceFunc /*callback*/, gpointer /*user_data*/)
   {
     auto s = (src *)(source);
     auto sched = s->scheduler;
@@ -202,8 +203,8 @@ async_client(int port, int id, int &count)
   // say something
   auto os = conn.get_output_stream();
   std::cout << sid << ": send: " << sid << std::endl;
-  os.write_all_async((guint8 *)sid.data(), sid.size(), GLib::PRIORITY_DEFAULT_,
-                     w);
+  os.write_all_async(
+      (guint8 *)sid.data(), sid.size(), GLib::PRIORITY_DEFAULT_, w);
   os.write_all_finish(w.get(), (gsize *)nullptr);
 
   // now hear what the other side has to say
@@ -231,8 +232,8 @@ async_handle_client(Gio::SocketConnection conn)
   // say hello
   auto os = conn.get_output_stream();
   std::string msg = "hello ";
-  os.write_all_async((guint8 *)msg.data(), msg.size(), GLib::PRIORITY_DEFAULT_,
-                     w);
+  os.write_all_async(
+      (guint8 *)msg.data(), msg.size(), GLib::PRIORITY_DEFAULT_, w);
   os.write_all_finish(w.get(), (gsize *)nullptr);
 
   // now echo what the other side has to say
@@ -242,7 +243,7 @@ async_handle_client(Gio::SocketConnection conn)
     // give up if timeout
     GLib::Error error;
     is.read_async(data, sizeof(data), GLib::PRIORITY_DEFAULT_,
-                  w.timeout(std::chrono::milliseconds(200)), w);
+        w.timeout(std::chrono::milliseconds(200)), w);
     auto size = is.read_finish(w.get(), &error);
     if (error) {
       if (error.matches(G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
@@ -293,8 +294,8 @@ async_demo(GLib::MainLoop loop, int clients)
   // run server
   // dispatch at once to obtain port
   int port = 0;
-  boost::fibers::fiber server(boost::fibers::launch::dispatch, async_server,
-                              clients, std::ref(port));
+  boost::fibers::fiber server(
+      boost::fibers::launch::dispatch, async_server, clients, std::ref(port));
 
   // make clients
   int count = 0;

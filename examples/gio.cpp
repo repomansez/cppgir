@@ -43,9 +43,8 @@ receive(Gio::Socket s, GLib::IOCondition /*cond*/)
 Gio::Socket
 open(bool listen)
 {
-  auto socket =
-      Gio::Socket::new_(Gio::SocketFamily::IPV4_, Gio::SocketType::DATAGRAM_,
-                        Gio::SocketProtocol::DEFAULT_);
+  auto socket = Gio::Socket::new_(Gio::SocketFamily::IPV4_,
+      Gio::SocketType::DATAGRAM_, Gio::SocketProtocol::DEFAULT_);
 
   auto address = Gio::InetSocketAddress::new_from_string(localhost, 0);
   socket.bind(address, false);

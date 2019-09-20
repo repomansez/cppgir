@@ -3,7 +3,8 @@
 
 #include "genbase.hpp"
 
-struct ElementFunction {
+struct ElementFunction
+{
   // type of function; method, etc
   std::string kind;
   // GIR name
@@ -18,7 +19,8 @@ struct ElementFunction {
 
 // parameter data
 constexpr static const int INDEX_DEFAULT = -10;
-struct FunctionParameter {
+struct FunctionParameter
+{
   std::string name;
   GeneratorBase::ArgInfo tinfo{};
   std::string ptype;
@@ -36,9 +38,11 @@ using Parameter = FunctionParameter;
 
 // info defining function to construct declaration/definition
 // (some parts not relevant for signal/callback)
-struct FunctionDefinition {
+struct FunctionDefinition
+{
   // return (and optionally additional outputs)
-  struct Output {
+  struct Output
+  {
     // cpp type of output
     std::string type;
     // expression (value of output)
@@ -68,15 +72,13 @@ struct FunctionDefinition {
   std::string ret_format;
 };
 
-FunctionDefinition
-process_element_function(GeneratorContext &_ctx, const std::string _ns,
-                         const pt::ptree::value_type &entry, std::ostream &out,
-                         std::ostream &impl, const std::string &klass,
-                         const std::string &klasstype,
-                         std::set<std::string> &deps);
+FunctionDefinition process_element_function(GeneratorContext &_ctx,
+    const std::string _ns, const pt::ptree::value_type &entry,
+    std::ostream &out, std::ostream &impl, const std::string &klass,
+    const std::string &klasstype, std::set<std::string> &deps);
 
-FunctionDefinition process_element_function(
-    GeneratorContext &_ctx, const std::string _ns, const ElementFunction &func,
+FunctionDefinition process_element_function(GeneratorContext &_ctx,
+    const std::string _ns, const ElementFunction &func,
     const std::vector<Parameter> &params, std::ostream &out, std::ostream &impl,
     const std::string &klass, const std::string &klasstype,
     std::set<std::string> &deps);

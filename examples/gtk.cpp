@@ -94,8 +94,8 @@ public:
     auto scrollable_treelist = Gtk::ScrolledWindow::new_();
     scrollable_treelist.set_vexpand(true);
     grid.attach(scrollable_treelist, 0, 0, 8, 10);
-    grid.attach_next_to(buttons[0], scrollable_treelist,
-                        Gtk::PositionType::BOTTOM_, 1, 1);
+    grid.attach_next_to(
+        buttons[0], scrollable_treelist, Gtk::PositionType::BOTTOM_, 1, 1);
     auto it = buttons.begin() + 1;
     while (it != buttons.end()) {
       grid.attach_next_to(*it, *(it - 1), Gtk::PositionType::RIGHT_, 1, 1);

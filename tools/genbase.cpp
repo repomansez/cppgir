@@ -11,8 +11,7 @@ qualify(const std::string &ns, const std::string &cpptype, int flags)
 
 GeneratorBase::GeneratorBase(GeneratorContext &_ctx, const std::string _ns)
     : ctx(_ctx), ns(_ns)
-{
-}
+{}
 
 std::string
 GeneratorBase::qualify(const std::string &cpptype, int flags) const
@@ -21,8 +20,8 @@ GeneratorBase::qualify(const std::string &cpptype, int flags) const
 }
 
 void
-GeneratorBase::parse_typeinfo(const std::string &girname,
-                              TypeInfo &result) const
+GeneratorBase::parse_typeinfo(
+    const std::string &girname, TypeInfo &result) const
 {
   auto ti = ctx.repo.lookup(girname);
   if (ti && ti->info)
@@ -125,8 +124,8 @@ GeneratorBase::parse_arginfo(const pt::ptree &node) const
 }
 
 std::string
-GeneratorBase::make_ctype(const ArgInfo &info, const std::string &direction,
-                          bool callerallocates)
+GeneratorBase::make_ctype(
+    const ArgInfo &info, const std::string &direction, bool callerallocates)
 {
   std::string result;
   bool out = !(direction == DIR_IN || direction == DIR_RETURN);
@@ -148,8 +147,8 @@ GeneratorBase::make_ctype(const ArgInfo &info, const std::string &direction,
 }
 
 void
-GeneratorBase::track_dependency(std::set<std::string> &deps,
-                                const ArgInfo &info) const
+GeneratorBase::track_dependency(
+    std::set<std::string> &deps, const ArgInfo &info) const
 {
   auto track = [&](const std::string &cpptype, int flags) {
     // other items (e.g. enums) are included before anyway
@@ -170,7 +169,7 @@ GeneratorBase::track_dependency(std::set<std::string> &deps,
 
 bool
 GeneratorBase::check_suppression(const std::string &ns, const std::string &kind,
-                                 const std::string &name) const
+    const std::string &name) const
 {
   // always generate
   ctx.suppressions.insert(ctx.match_sup.format(ns, kind, name));
@@ -178,25 +177,23 @@ GeneratorBase::check_suppression(const std::string &ns, const std::string &kind,
 }
 
 std::string
-GeneratorBase::make_wrap_format(const ArgInfo &info,
-                                const std::string &transfer,
-                                const std::string &wrap)
+GeneratorBase::make_wrap_format(
+    const ArgInfo &info, const std::string &transfer, const std::string &wrap)
 {
   std::string fmts;
   auto format = "{}";
   if (info.flags & TYPE_CLASS) {
     fmts = fmt::format(GI_NS_SCOPED + "wrap ({}, {}, {}::{})", format,
-                       get_transfer_parameter(transfer), GI_NS, wrap);
+        get_transfer_parameter(transfer), GI_NS, wrap);
   } else if (info.flags & TYPE_ENUM) {
     fmts = GI_NS_SCOPED + "wrap ({})";
   } else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {
     fmts = fmt::format(GI_NS_SCOPED + "detail::wrap_list<{}> ({}, {})",
-                       info.first.cpptype, format,
-                       get_transfer_parameter(transfer));
+        info.first.cpptype, format, get_transfer_parameter(transfer));
   } else if (info.flags & TYPE_MAP) {
     fmts = fmt::format(GI_NS_SCOPED + "detail::wrap_map<{}, {}> ({}, {})",
-                       info.first.cpptype, info.second.cpptype, format,
-                       get_transfer_parameter(transfer));
+        info.first.cpptype, info.second.cpptype, format,
+        get_transfer_parameter(transfer));
   } else {
     fmts = format;
   }

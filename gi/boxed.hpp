@@ -12,14 +12,11 @@ namespace detail
 {
 // class tags
 class Boxed
-{
-};
+{};
 class CBoxed : public Boxed
-{
-};
+{};
 class GBoxed : public Boxed
-{
-};
+{};
 
 template<typename CType>
 class SharedWrapper
@@ -55,7 +52,8 @@ public:
 };
 
 template<typename CppType, typename CType>
-struct GBoxedFuncs {
+struct GBoxedFuncs
+{
   static CType *copy(const void *data)
   {
     return (CType *)g_boxed_copy(CppType::get_type_(), data);
@@ -64,7 +62,8 @@ struct GBoxedFuncs {
 };
 
 template<typename CppType, typename CType>
-struct CBoxedFuncs {
+struct CBoxedFuncs
+{
   static CType *copy(const void *data)
   {
     return (CType *)g_memdup(data, sizeof(CType));
@@ -94,8 +93,7 @@ protected:
 public:
   BoxedWrapper(CType *obj = nullptr, bool own = true, bool copy = true)
   {
-    this->data_ = std::shared_ptr<CType>(
-        own ? obj : (copy ? _copy(obj) : obj),
+    this->data_ = std::shared_ptr<CType>(own ? obj : (copy ? _copy(obj) : obj),
         own || (!own && copy) ? _deleter : _dummy_deleter);
   }
 
@@ -125,8 +123,8 @@ public:
   // provided
   CppType copy()
   {
-    return GBoxedWrapper::template wrap<CppType>(this->gobj_copy_(), true,
-                                                 false);
+    return GBoxedWrapper::template wrap<CppType>(
+        this->gobj_copy_(), true, false);
   }
 };
 

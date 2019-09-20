@@ -17,11 +17,11 @@ namespace detail
 // helper
 inline void
 check_signal_type(GType tp, const std::string &name, GType return_type,
-                  GType *param_types, guint n_params)
+    GType *param_types, guint n_params)
 {
   const std::string errmsg("expected ");
   auto check_types = [tp, &name, &errmsg](const std::string &desc,
-                                          GType expected, GType actual) {
+                         GType expected, GType actual) {
     // normalize
     expected &= ~G_SIGNAL_TYPE_STATIC_SCOPE;
     actual &= ~G_SIGNAL_TYPE_STATIC_SCOPE;
@@ -53,15 +53,16 @@ check_signal_type(GType tp, const std::string &name, GType return_type,
   check_types("instance", query.itype, param_types[0]);
   const std::string arg("argument ");
   for (guint i = 0; i < query.n_params; ++i)
-    check_types(arg + std::to_string(i + 1), query.param_types[i],
-                param_types[i + 1]);
+    check_types(
+        arg + std::to_string(i + 1), query.param_types[i], param_types[i + 1]);
 }
 
 template<typename G>
 struct signal_type;
 
 template<typename R, typename... Args>
-struct signal_type<R(Args...)> {
+struct signal_type<R(Args...)>
+{
   static void check(GType tp, const std::string &name)
   {
     // capture type info and delegate
@@ -72,7 +73,8 @@ struct signal_type<R(Args...)> {
 };
 
 // like GParameter, but with extra Value trimming
-struct Parameter {
+struct Parameter
+{
   const char *name;
   detail::Value value;
 };
@@ -168,8 +170,8 @@ public:
       names.push_back(p.name);
       values.emplace_back(p.value);
     }
-    auto result = g_object_new_with_properties(gtype, params.size(),
-                                               names.data(), values.data());
+    auto result = g_object_new_with_properties(
+        gtype, params.size(), names.data(), values.data());
 #endif
     // GIR says transfer full, but let's be careful and really make it so
     // if likely still floating, then we assume ownership
@@ -276,8 +278,8 @@ public:
   }
 #endif
 
-  ParamSpec find_property(const std::string &propname,
-                          bool _throw = false) const
+  ParamSpec find_property(
+      const std::string &propname, bool _throw = false) const
   {
     GParamSpec *spec;
     if (g_type_is_a(gobj_type_(), G_TYPE_INTERFACE)) {
@@ -285,8 +287,8 @@ public:
       auto vtable = g_type_default_interface_peek(gobj_type_());
       spec = g_object_interface_find_property(vtable, propname.c_str());
     } else {
-      spec = g_object_class_find_property(G_OBJECT_GET_CLASS(gobj_()),
-                                          propname.c_str());
+      spec = g_object_class_find_property(
+          G_OBJECT_GET_CLASS(gobj_()), propname.c_str());
     }
     if (_throw && !spec)
       throw detail::unknown_property_error(gobj_type_(), propname.c_str());
@@ -312,30 +314,29 @@ public:
   // signal stuff
 private:
   template<typename F, typename Functor>
-  gulong connect_data(const std::string &signal, Functor &&f,
-                      GConnectFlags flags)
+  gulong connect_data(
+      const std::string &signal, Functor &&f, GConnectFlags flags)
   {
     // runtime signature check
     detail::signal_type<F>::check(gobj_type_(), signal);
     auto w = new detail::transform_signal_wrapper<F>(std::forward<Functor>(f));
     return g_signal_connect_data(gobj_(), signal.c_str(),
-                                 (GCallback)&w->wrapper, w,
-                                 (GClosureNotify)&w->destroy, flags);
+        (GCallback)&w->wrapper, w, (GClosureNotify)&w->destroy, flags);
   }
 
 public:
   template<typename F, typename Functor>
   gulong connect(const std::string &signal, Functor &&f)
   {
-    return connect_data<F, Functor>(signal, std::forward<Functor>(f),
-                                    (GConnectFlags)0);
+    return connect_data<F, Functor>(
+        signal, std::forward<Functor>(f), (GConnectFlags)0);
   }
 
   template<typename F, typename Functor>
   gulong connect_after(const std::string &signal, Functor &&f)
   {
-    return connect_data<F, Functor>(signal, std::forward<Functor>(f),
-                                    G_CONNECT_AFTER);
+    return connect_data<F, Functor>(
+        signal, std::forward<Functor>(f), G_CONNECT_AFTER);
   }
 
   // TODO the object variants ??
@@ -350,8 +351,8 @@ public:
     if (!g_signal_parse_name(signal.c_str(), gobj_type_(), &id, &detail, true))
       throw std::out_of_range("unknown signal name: " + signal);
 
-    detail::Value values[] = {detail::Value(*this),
-                              detail::Value(std::forward<Args>(args))...};
+    detail::Value values[] = {
+        detail::Value(*this), detail::Value(std::forward<Args>(args))...};
     detail::Value retv;
     retv.init<R>();
     g_signal_emitv(values, id, detail, &retv);
@@ -387,7 +388,8 @@ public:
 } // namespace GObject
 
 template<>
-struct declare_cpptype_of<::GObject> {
+struct declare_cpptype_of<::GObject>
+{
   typedef repository::GObject::Object type;
 };
 
@@ -417,8 +419,7 @@ public:
 
   signal_proxy(Base owner, const std::string &name)
       : object_(owner), name_(name)
-  {
-  }
+  {}
 
   template<typename Functor>
   gulong connect(Functor &&f)
@@ -429,8 +430,8 @@ public:
   template<typename Functor>
   gulong connect_after(Functor &&f)
   {
-    return object_.template connect_after<CppSig>(name_,
-                                                  std::forward<Functor>(f));
+    return object_.template connect_after<CppSig>(
+        name_, std::forward<Functor>(f));
   }
 
   R emit(Args... args)
@@ -461,8 +462,7 @@ public:
 
   property_proxy(Base owner, const std::string &name)
       : property_proxy(owner, owner.find_property(name, true))
-  {
-  }
+  {}
 
   void set(T v) { object_.set_property(pspec_, v); }
 
@@ -524,8 +524,7 @@ class SignalConnection : public detail::connection_impl
 public:
   SignalConnection(gulong id, detail::connection_status s, Object object)
       : connection_impl(id, s), object_(object)
-  {
-  }
+  {}
 
   void disconnect() { object_.disconnect(id_); }
 
@@ -548,8 +547,8 @@ using slot = detail::connectable<G>;
 
 template<typename G>
 inline repository::GObject::SignalConnection
-make_connection(gulong id, const gi::slot<G> &s,
-                repository::GObject::Object object)
+make_connection(
+    gulong id, const gi::slot<G> &s, repository::GObject::Object object)
 {
   using repository::GObject::SignalConnection;
   return SignalConnection(id, s.connection(), object);

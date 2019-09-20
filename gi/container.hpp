@@ -16,7 +16,8 @@ namespace detail
 // helpers
 
 template<typename T, typename D>
-struct owned_pointer {
+struct owned_pointer
+{
   T *p_;
   mutable bool own_;
 
@@ -45,17 +46,20 @@ struct owned_pointer {
 // list
 
 template<typename ListType>
-struct list_operations : public std::false_type {
+struct list_operations : public std::false_type
+{
   static void free(ListType *p) { g_free((gpointer)p); }
 };
 
 template<>
-struct list_operations<GPtrArray> : public std::false_type {
+struct list_operations<GPtrArray> : public std::false_type
+{
   static void free(GPtrArray *p) { g_ptr_array_free(p, TRUE); }
 };
 
 template<>
-struct list_operations<GList> : public std::true_type {
+struct list_operations<GList> : public std::true_type
+{
   typedef GList list_type;
   static gpointer next(list_type *&it)
   {
@@ -72,7 +76,8 @@ struct list_operations<GList> : public std::true_type {
 };
 
 template<>
-struct list_operations<GSList> : public std::true_type {
+struct list_operations<GSList> : public std::true_type
+{
   typedef GSList list_type;
   static gpointer next(list_type *&it)
   {
@@ -92,7 +97,8 @@ struct list_operations<GSList> : public std::true_type {
 // (that is, wrapping T[] where T e.g. char* or gint, etc)
 template<typename T, typename Enable = void>
 struct ListIterator : private noncopyable,
-                      public owned_pointer<T, list_operations<T>> {
+                      public owned_pointer<T, list_operations<T>>
+{
   typedef owned_pointer<T, list_operations<T>> super_type;
   typedef T value_type;
 
@@ -102,8 +108,7 @@ struct ListIterator : private noncopyable,
 
   ListIterator(T *_l, bool _own, int _size = 0)
       : super_type(_l, _own), it_(_l), size_(_size)
-  {
-  }
+  {}
 
   explicit operator bool()
   {
@@ -134,7 +139,8 @@ struct ListIterator : private noncopyable,
 template<>
 struct ListIterator<GPtrArray, void>
     : private noncopyable,
-      public owned_pointer<GPtrArray, list_operations<GPtrArray>> {
+      public owned_pointer<GPtrArray, list_operations<GPtrArray>>
+{
   typedef GPtrArray ListType;
   typedef owned_pointer<ListType, list_operations<ListType>> super_type;
   typedef gpointer value_type;
@@ -143,8 +149,7 @@ struct ListIterator<GPtrArray, void>
 
   ListIterator(ListType *_l, bool _own, int = 0)
       : super_type(_l, _own), index_(0)
-  {
-  }
+  {}
 
   explicit operator bool() { return index_ < p_->len; }
 
@@ -160,10 +165,11 @@ struct ListIterator<GPtrArray, void>
 };
 
 template<typename ListType>
-struct ListIterator<
-    ListType, typename std::enable_if<list_operations<ListType>::value>::type>
+struct ListIterator<ListType,
+    typename std::enable_if<list_operations<ListType>::value>::type>
     : private noncopyable,
-      public owned_pointer<ListType, list_operations<ListType>> {
+      public owned_pointer<ListType, list_operations<ListType>>
+{
   typedef owned_pointer<ListType, list_operations<ListType>> super_type;
   typedef gpointer value_type;
   typedef list_operations<ListType> ops_type;
@@ -171,8 +177,7 @@ struct ListIterator<
   ListType *it_;
 
   ListIterator(ListType *_l, bool _own, int = 0) : super_type(_l, _own), it_(_l)
-  {
-  }
+  {}
 
   explicit operator bool() { return it_ != nullptr; }
 
@@ -188,7 +193,8 @@ struct ListIterator<
 
 // target is a container type
 template<typename TargetList, typename SourceListIt>
-struct list_wrap_range {
+struct list_wrap_range
+{
   typedef TargetList list_type;
   typedef typename TargetList::value_type value_type;
   SourceListIt src;
@@ -199,14 +205,15 @@ list_wrap_range<TargetList, SourceListIt> inline make_list_wrap_range(
     SourceListIt &&_src)
 {
   // no lvalue deduction
-  static_assert(!std::is_reference<SourceListIt>::value,
-                "need rvalue argument");
+  static_assert(
+      !std::is_reference<SourceListIt>::value, "need rvalue argument");
   return list_wrap_range<TargetList, SourceListIt>{std::move(_src)};
 }
 
 // target is a specified plain array
 template<typename T, typename SourceListIt>
-struct list_wrap_range<T *, SourceListIt> {
+struct list_wrap_range<T *, SourceListIt>
+{
   typedef T *list_type;
   typedef T value_type;
   SourceListIt src;
@@ -218,8 +225,8 @@ list_wrap_range<T *, SourceListIt> inline make_list_wrap_range(
     SourceListIt &&_src, T *dest)
 {
   // no lvalue deduction
-  static_assert(!std::is_reference<SourceListIt>::value,
-                "need rvalue argument");
+  static_assert(
+      !std::is_reference<SourceListIt>::value, "need rvalue argument");
   // caller responsible for proper fit of src in dest
   // so at least source can not be zero-terminated
   assert(_src.size() >= 0);
@@ -228,10 +235,10 @@ list_wrap_range<T *, SourceListIt> inline make_list_wrap_range(
 
 // loop helper
 template<typename CppType, typename TargetIt, typename SourceListIt,
-         typename Transfer, typename Direction>
+    typename Transfer, typename Direction>
 void
 wrap_loop(TargetIt &dest, SourceListIt &src, const Transfer & /*t*/,
-          const Direction &dir)
+    const Direction &dir)
 {
   typedef typename traits::ctype<CppType>::type ElCType;
   typedef typename element_transfer<Transfer>::type ElTransfer;
@@ -245,10 +252,10 @@ wrap_loop(TargetIt &dest, SourceListIt &src, const Transfer & /*t*/,
 }
 
 template<typename TargetList, typename SourceListIt, typename Transfer,
-         typename Direction>
+    typename Direction>
 TargetList
 wrap(list_wrap_range<TargetList, SourceListIt> &r, const Transfer &t,
-     const Direction &dir)
+    const Direction &dir)
 {
   TargetList result;
   auto it = std::back_inserter(result);
@@ -258,17 +265,17 @@ wrap(list_wrap_range<TargetList, SourceListIt> &r, const Transfer &t,
 
 // specialized case
 template<typename T, typename SourceListIt, typename Transfer,
-         typename Direction>
+    typename Direction>
 void
 wrap(list_wrap_range<T *, SourceListIt> &r, const Transfer &t,
-     const Direction &dir)
+    const Direction &dir)
 {
   wrap_loop<T>(r.dest, r.src, t, dir);
 }
 
 // code generation convenience helper
 template<typename ElCppType, typename ListType,
-         typename CppList = std::vector<ElCppType>, typename Transfer>
+    typename CppList = std::vector<ElCppType>, typename Transfer>
 CppList
 wrap_list(ListType *l, const Transfer &t, const int size = -1)
 {
@@ -279,7 +286,7 @@ wrap_list(ListType *l, const Transfer &t, const int size = -1)
 }
 
 template<typename CType, typename Transfer,
-         typename CppType = typename traits::cpptype<CType>::type>
+    typename CppType = typename traits::cpptype<CType>::type>
 void
 wrap_array(CType *l, const Transfer &t, int size, CppType *output)
 {
@@ -291,7 +298,8 @@ wrap_array(CType *l, const Transfer &t, int size, CppType *output)
 
 // helper type to capture input cpp and desired output
 template<typename TargetList, typename Iterator>
-struct list_unwrap_range {
+struct list_unwrap_range
+{
   // input data
   Iterator begin_, end_;
   // output specs
@@ -300,54 +308,51 @@ struct list_unwrap_range {
 };
 
 template<typename TargetList, typename CppList>
-list_unwrap_range<
-    TargetList,
+list_unwrap_range<TargetList,
     typename CppList::
         const_iterator> inline make_list_unwrap_range(const CppList &l,
-                                                      bool zeroterminated =
-                                                          false)
+    bool zeroterminated = false)
 {
   return {l.begin(), l.end(), zeroterminated};
 }
 
 template<typename T>
 list_unwrap_range<typename traits::ctype<T>::type,
-                  T *> inline make_list_unwrap_range(T *l, int size,
-                                                     bool zeroterminated)
+    T *> inline make_list_unwrap_range(T *l, int size, bool zeroterminated)
 {
   return {l, l + size, zeroterminated};
 }
 
 // helper trait
 template<typename T, typename Enable = void>
-struct is_plain_array_range : public std::false_type {
-};
+struct is_plain_array_range : public std::false_type
+{};
 
 template<typename T, typename Iterator>
-struct is_plain_array_range<
-    list_unwrap_range<T, Iterator>,
+struct is_plain_array_range<list_unwrap_range<T, Iterator>,
     typename std::enable_if<
         traits::is_plain<T>::value &&
-        std::is_same<T, typename std::iterator_traits<Iterator>::value_type>::
-            value>::type> : public std::true_type {
-};
+        std::is_same<T,
+            typename std::iterator_traits<Iterator>::value_type>::value>::type>
+    : public std::true_type
+{};
 
 typedef list_unwrap_range<guint8, std::vector<guint8>::const_iterator> TT;
 static_assert(is_plain_array_range<TT>::value, "");
 
 template<typename ListType, typename Iterator, typename Transfer,
-         typename Direction = direction_t,
-         typename BListType = typename std::decay<ListType>::type,
-         typename std::enable_if<!is_plain_array_range<
-             list_unwrap_range<ListType, Iterator>>::value>::type * = nullptr>
+    typename Direction = direction_t,
+    typename BListType = typename std::decay<ListType>::type,
+    typename std::enable_if<!is_plain_array_range<
+        list_unwrap_range<ListType, Iterator>>::value>::type * = nullptr>
 ListIterator<BListType>
 unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer & /*t*/,
-       const Direction &dir = direction_dummy)
+    const Direction &dir = direction_dummy)
 {
   typedef ListIterator<BListType> it_type;
   // those are definitely meant for the optimized version below
   static_assert(!std::is_arithmetic<typename it_type::value_type>::value,
-                "unexpected type");
+      "unexpected type");
   typedef typename element_transfer<Transfer>::type ElTransfer;
   ElTransfer el_transfer;
 
@@ -359,9 +364,9 @@ unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer & /*t*/,
     typedef decltype(unwrap(el, el_transfer, dir)) el_type;
     // only pointer-like entries expected for (G)List and friends
     // (but anything goes for a plain array)
-    static_assert(!list_operations<ListType>::value ||
-                      std::is_pointer<el_type>::value,
-                  "expected pointer type");
+    static_assert(
+        !list_operations<ListType>::value || std::is_pointer<el_type>::value,
+        "expected pointer type");
     // runtime nor GValue cares about const stuff
     it.push((typename it_type::value_type)(unwrap(el, el_transfer, dir)));
   }
@@ -371,13 +376,13 @@ unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer & /*t*/,
 }
 
 template<typename ListType, typename Iterator, typename Transfer,
-         typename Direction = direction_t,
-         typename BListType = typename std::decay<ListType>::type,
-         typename std::enable_if<is_plain_array_range<
-             list_unwrap_range<ListType, Iterator>>::value>::type * = nullptr>
+    typename Direction = direction_t,
+    typename BListType = typename std::decay<ListType>::type,
+    typename std::enable_if<is_plain_array_range<
+        list_unwrap_range<ListType, Iterator>>::value>::type * = nullptr>
 ListIterator<BListType>
 unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer &t,
-       const Direction & /*dir */ = direction_dummy)
+    const Direction & /*dir */ = direction_dummy)
 {
   // try to re-use incoming data
   // otherwise fall back to plain copy
@@ -410,16 +415,18 @@ unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer &t,
 // map handling
 
 template<typename ListType>
-struct MapIterator {
-};
+struct MapIterator
+{};
 
-struct map_operations {
+struct map_operations
+{
   static void free(GHashTable *p) { g_hash_table_unref(p); }
 };
 
 template<>
 struct MapIterator<GHashTable>
-    : private noncopyable, public owned_pointer<GHashTable, map_operations> {
+    : private noncopyable, public owned_pointer<GHashTable, map_operations>
+{
   typedef owned_pointer<GHashTable, map_operations> super_type;
 
   GHashTableIter it_;
@@ -447,35 +454,40 @@ struct MapIterator<GHashTable>
 namespace _traits
 {
 template<typename T>
-struct hash {
-};
+struct hash
+{};
 template<typename T>
-struct equal {
-};
+struct equal
+{};
 template<typename T, typename Enable = void>
-struct destroy {
-};
+struct destroy
+{};
 
 // let's simply stick to the following for now
 // since others are not so likely and not always clear semantics
 template<>
-struct hash<std::string> {
+struct hash<std::string>
+{
   static constexpr GHashFunc func = g_str_hash;
 };
 
 template<>
-struct equal<std::string> {
+struct equal<std::string>
+{
   static constexpr GEqualFunc func = g_str_equal;
 };
 
 template<>
-struct destroy<std::string, void> {
+struct destroy<std::string, void>
+{
   static constexpr GDestroyNotify func = g_free;
 };
 
 template<typename T>
-struct destroy<T, typename std::enable_if<traits::is_wrapper<T>::value>::type> {
-  struct helper : public T {
+struct destroy<T, typename std::enable_if<traits::is_wrapper<T>::value>::type>
+{
+  struct helper : public T
+  {
     friend struct destroy;
     using T::_deleter;
   };
@@ -486,29 +498,30 @@ struct destroy<T, typename std::enable_if<traits::is_wrapper<T>::value>::type> {
 
 // avoid overload ambiguity
 template<typename CppMap, typename Transfer, typename Direction,
-         typename key_type = typename CppMap::key_type>
+    typename key_type = typename CppMap::key_type>
 MapIterator<GHashTable>
 unwrap(const CppMap &m, const Transfer & /*t*/, const Direction &dir)
 {
   typedef typename CppMap::mapped_type mapped_type;
 
-  GHashTable *d = g_hash_table_new_full(
-      _traits::hash<key_type>::func, _traits::equal<key_type>::func,
-      _traits::destroy<key_type>::func, _traits::destroy<mapped_type>::func);
+  GHashTable *d = g_hash_table_new_full(_traits::hash<key_type>::func,
+      _traits::equal<key_type>::func, _traits::destroy<key_type>::func,
+      _traits::destroy<mapped_type>::func);
   // stolen later
   MapIterator<GHashTable> it(d, true);
   for (auto &e : m) {
     // always full as container assumes ownership with proper functions set
     // above also again never mind possible const pointer
     it.push((gpointer)unwrap(e.first, transfer_full, dir),
-            (gpointer)unwrap(e.second, transfer_full, dir));
+        (gpointer)unwrap(e.second, transfer_full, dir));
   }
 
   return it;
 }
 
 template<typename TargetMap, typename SourceMapIt>
-struct map_wrap_range {
+struct map_wrap_range
+{
   // input data
   SourceMapIt src;
   // output specs
@@ -525,10 +538,10 @@ make_map_wrap_range(SourceMapIt &&src)
 }
 
 template<typename TargetMap, typename SourceMapIt, typename Transfer,
-         typename Direction>
+    typename Direction>
 TargetMap
 wrap(map_wrap_range<TargetMap, SourceMapIt> &r, const Transfer & /*t*/,
-     const Direction &dir)
+    const Direction &dir)
 {
   typedef typename traits::ctype<typename TargetMap::key_type>::type KeyCType;
   typedef
@@ -548,8 +561,7 @@ wrap(map_wrap_range<TargetMap, SourceMapIt> &r, const Transfer & /*t*/,
 
 // code generation convenience helper
 template<typename KeyCppType, typename EntryCppType, typename MapType,
-         typename CppMap = std::map<KeyCppType, EntryCppType>,
-         typename Transfer>
+    typename CppMap = std::map<KeyCppType, EntryCppType>, typename Transfer>
 CppMap
 wrap_map(MapType *l, const Transfer &t)
 {
@@ -564,6 +576,6 @@ wrap_map(MapType *l, const Transfer &t)
 
 using detail::unwrap;
 
-} // namespace
+} // namespace gi
 
 #endif // CONTAINER_HPP

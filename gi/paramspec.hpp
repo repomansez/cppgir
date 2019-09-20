@@ -13,11 +13,12 @@ namespace GObject
 {
 enum class ParamFlags;
 }
-}
+} // namespace repository
 
 namespace detail
 {
-struct GParamSpecFuncs {
+struct GParamSpecFuncs
+{
   static void *ref(void *data) { return g_param_spec_ref((GParamSpec *)data); }
   static void *sink(void *data)
   {
@@ -35,7 +36,8 @@ struct param_spec_constructor;
 
 #define GI_DECLARE_PARAM_SPEC(cpptype, suffix)                                 \
   template<>                                                                   \
-  struct param_spec_constructor<cpptype> {                                     \
+  struct param_spec_constructor<cpptype>                                       \
+  {                                                                            \
     typedef std::true_type range_type;                                         \
     static const constexpr decltype(&g_param_spec_##suffix) new_ =             \
         g_param_spec_##suffix;                                                 \
@@ -59,97 +61,102 @@ template<typename T, typename Enable = void>
 struct ParamSpecFactory;
 
 template<typename T>
-struct ParamSpecFactory<T, typename std::enable_if<param_spec_constructor<
-                               T>::range_type::value>::type> {
+struct ParamSpecFactory<T,
+    typename std::enable_if<param_spec_constructor<T>::range_type::value>::type>
+{
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb, T min, T max, T _default,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb, T min, T max, T _default,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return param_spec_constructor<T>::new_(name.c_str(), nick.c_str(),
-                                           blurb.c_str(), min, max, _default,
-                                           (GParamFlags)flags);
+        blurb.c_str(), min, max, _default, (GParamFlags)flags);
   }
 
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb, T min, T max,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb, T min, T max,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return new_(name, nick, blurb, min, max, T{}, flags);
   }
 };
 
 template<>
-struct ParamSpecFactory<bool> {
+struct ParamSpecFactory<bool>
+{
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb, bool _default,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb, bool _default,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_boolean(name.c_str(), nick.c_str(), blurb.c_str(),
-                                _default, (GParamFlags)flags);
+        _default, (GParamFlags)flags);
   }
 };
 
 template<>
-struct ParamSpecFactory<gpointer> {
+struct ParamSpecFactory<gpointer>
+{
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
-    return g_param_spec_pointer(name.c_str(), nick.c_str(), blurb.c_str(),
-                                (GParamFlags)flags);
+    return g_param_spec_pointer(
+        name.c_str(), nick.c_str(), blurb.c_str(), (GParamFlags)flags);
   }
 };
 
 template<>
-struct ParamSpecFactory<std::string> {
+struct ParamSpecFactory<std::string>
+{
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb, const std::string &_default,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb, const std::string &_default,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_string(name.c_str(), nick.c_str(), blurb.c_str(),
-                               _default.c_str(), (GParamFlags)flags);
+        _default.c_str(), (GParamFlags)flags);
   }
 };
 
 template<typename T>
-struct ParamSpecFactory<
-    T, typename std::enable_if<traits::is_object<T>::value>::type> {
+struct ParamSpecFactory<T,
+    typename std::enable_if<traits::is_object<T>::value>::type>
+{
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_object(name.c_str(), nick.c_str(), blurb.c_str(),
-                               traits::gtype<T>::get_type(),
-                               (GParamFlags)flags);
+        traits::gtype<T>::get_type(), (GParamFlags)flags);
   }
 };
 
 template<typename T>
-struct ParamSpecFactory<
-    T, typename std::enable_if<traits::is_boxed<T>::value>::type> {
+struct ParamSpecFactory<T,
+    typename std::enable_if<traits::is_boxed<T>::value>::type>
+{
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_boxed(name.c_str(), nick.c_str(), blurb.c_str(),
-                              traits::gtype<T>::get_type(), (GParamFlags)flags);
+        traits::gtype<T>::get_type(), (GParamFlags)flags);
   }
 };
 
 template<typename T>
-struct ParamSpecFactory<
-    T, typename std::enable_if<traits::is_enum_or_bitfield<T>::value>::type> {
+struct ParamSpecFactory<T,
+    typename std::enable_if<traits::is_enum_or_bitfield<T>::value>::type>
+{
   static GParamSpec *new_(const std::string &name, const std::string &nick,
-                          const std::string &blurb, guint _default = 0,
-                          ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
+      const std::string &blurb, guint _default = 0,
+      ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     GType t = traits::gtype<T>::get_type();
     // FIXME compile-time determination rather than dynamic ??
     return G_TYPE_IS_FLAGS(t)
                ? g_param_spec_flags(name.c_str(), nick.c_str(), blurb.c_str(),
-                                    t, _default, (GParamFlags)flags)
+                     t, _default, (GParamFlags)flags)
                : g_param_spec_enum(name.c_str(), nick.c_str(), blurb.c_str(), t,
-                                   _default, (GParamFlags)flags);
+                     _default, (GParamFlags)flags);
   }
 };
 
@@ -164,7 +171,8 @@ class ParamSpec;
 }
 
 template<>
-struct declare_cpptype_of<GParamSpec> {
+struct declare_cpptype_of<GParamSpec>
+{
   typedef GObject::ParamSpec type;
 };
 
@@ -172,9 +180,8 @@ namespace GObject
 {
 enum class ParamFlags;
 
-class ParamSpec
-    : public detail::WrapperBase<GParamSpec, detail::GParamSpecFuncs,
-                                 G_TYPE_PARAM>
+class ParamSpec : public detail::WrapperBase<GParamSpec,
+                      detail::GParamSpecFuncs, G_TYPE_PARAM>
 {
   typedef WrapperBase<GParamSpec, detail::GParamSpecFuncs, G_TYPE_PARAM> super;
 
@@ -211,7 +218,7 @@ public:
   ParamSpec get_redirect_target()
   {
     return gi::wrap(g_param_spec_get_redirect_target(gobj_()), transfer_none,
-                    direction_out);
+        direction_out);
   }
 
   // struct fields

@@ -43,56 +43,64 @@ namespace gi
 namespace repository
 {
 template<>
-struct declare_cpptype_of<GBExample> {
+struct declare_cpptype_of<GBExample>
+{
   typedef GBoxedExample type;
 };
 
 template<>
-struct declare_cpptype_of<CBExample> {
+struct declare_cpptype_of<CBExample>
+{
   typedef CBoxedExample type;
 };
 
 template<>
-struct declare_ctype_of<CppEnum> {
+struct declare_ctype_of<CppEnum>
+{
   typedef CEnum type;
 };
 
 template<>
-struct declare_cpptype_of<CEnum> {
+struct declare_cpptype_of<CEnum>
+{
   typedef CppEnum type;
 };
 
 template<>
-struct declare_gtype_of<CppEnum> {
+struct declare_gtype_of<CppEnum>
+{
   static GType get_type() { return GI_CPP_TYPE_ENUM; }
 };
 
 template<>
-struct is_enumeration<CppEnum> : public std::true_type {
-};
+struct is_enumeration<CppEnum> : public std::true_type
+{};
 
 template<>
-struct declare_ctype_of<CppFlags> {
+struct declare_ctype_of<CppFlags>
+{
   typedef CFlags type;
 };
 
 template<>
-struct declare_cpptype_of<CFlags> {
+struct declare_cpptype_of<CFlags>
+{
   typedef CppFlags type;
 };
 
 template<>
-struct declare_gtype_of<CppFlags> {
+struct declare_gtype_of<CppFlags>
+{
   static GType get_type() { return GI_CPP_TYPE_FLAGS; }
 };
 
 template<>
-struct is_bitfield<CppFlags> : public std::true_type {
-};
+struct is_bitfield<CppFlags> : public std::true_type
+{};
 
-} // namespace
+} // namespace repository
 
-} // namespace
+} // namespace gi
 
 #define DECLARE_PROPERTY(pname, ptype)                                         \
   property_proxy<ptype> property_##pname()                                     \
@@ -160,13 +168,14 @@ namespace gi
 namespace repository
 {
 template<>
-struct declare_cpptype_of<CDerived> {
+struct declare_cpptype_of<CDerived>
+{
   typedef Derived type;
 };
 
-} // namespace
+} // namespace repository
 
-} // namespace
+} // namespace gi
 
 void
 test_trait()
@@ -183,17 +192,17 @@ test_trait()
   static_assert(traits::has_ctype_member<Derived>::value, "");
   static_assert(!traits::has_ctype_member<int>::value, "");
 
-  static_assert(std::is_same<traits::ctype<Derived>::type, CDerived *>::value,
-                "");
+  static_assert(
+      std::is_same<traits::ctype<Derived>::type, CDerived *>::value, "");
   static_assert(
       std::is_same<traits::ctype<const Derived>::type, const CDerived *>::value,
       "");
 
-  static_assert(std::is_same<traits::cpptype<CDerived *>::type, Derived>::value,
-                "");
+  static_assert(
+      std::is_same<traits::cpptype<CDerived *>::type, Derived>::value, "");
   static_assert(std::is_same<traits::cpptype<const CDerived *>::type,
-                             const Derived>::value,
-                "");
+                    const Derived>::value,
+      "");
 
   static_assert(std::is_same<traits::ctype<CppEnum>::type, CEnum>::value, "");
   static_assert(std::is_same<traits::cpptype<CEnum>::type, CppEnum>::value, "");
@@ -228,8 +237,8 @@ test_trait()
   static_assert(!traits::unset_wrapper<int>::value, "");
   static_assert(traits::unset_wrapper<GValue>::value, "");
 
-  static_assert(std::is_pointer<GLib::DestroyNotify::cfunction_type>::value,
-                "");
+  static_assert(
+      std::is_pointer<GLib::DestroyNotify::cfunction_type>::value, "");
 }
 
 // test helper
@@ -390,8 +399,8 @@ test_wrap()
   {
     // object creation
     Derived ob = GObject_::Object::new_<Derived>();
-    ob = GObject_::Object::new_<Derived>(NAME_NUMBER, (int)5, NAME_PRESENT,
-                                         true);
+    ob = GObject_::Object::new_<Derived>(
+        NAME_NUMBER, (int)5, NAME_PRESENT, true);
     assert(ob.property_number().get() == 5);
     assert(ob.property_present().get() == true);
 
@@ -560,8 +569,8 @@ test_wrap()
     }
 
     {
-      GHashTable *m1 = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
-                                             g_object_unref);
+      GHashTable *m1 = g_hash_table_new_full(
+          g_str_hash, g_str_equal, g_free, g_object_unref);
       CDerived *ob = gi_cpp_example_new();
       g_hash_table_insert(m1, g_strdup(k1), g_object_ref(ob));
       auto wm1 = detail::wrap_map<std::string, Derived>(m1, transfer_none);
@@ -645,8 +654,8 @@ test_callback()
     ++calls;
     return a * b;
   };
-  detail::transform_callback_wrapper<int(int, float)>::with_transfer<
-      false, transfer_full_t, transfer_none_t, transfer_none_t>
+  detail::transform_callback_wrapper<int(int, float)>::with_transfer<false,
+      transfer_full_t, transfer_none_t, transfer_none_t>
       x{l};
   x.wrapper(1, 2, &x);
   assert(calls == 1);
@@ -953,9 +962,8 @@ protected:
   static void interface_init(gpointer iface, gpointer /*data*/)
   {
     auto itf = (interface_type *)(iface);
-    itf->vmethod =
-        gi::detail::method_wrapper<self, int (*)(int), transfer_full_t,
-                                   transfer_none_t>::wrapper<&self::vmethod_>;
+    itf->vmethod = gi::detail::method_wrapper<self, int (*)(int),
+        transfer_full_t, transfer_none_t>::wrapper<&self::vmethod_>;
   }
 
   virtual int vmethod_(int a) = 0;
@@ -1033,8 +1041,7 @@ protected:
 
     klass->vmethod =
         gi::detail::method_wrapper<self, int (*)(int, int), transfer_full_t,
-                                   transfer_none_t,
-                                   transfer_none_t>::wrapper<&self::vmethod_>;
+            transfer_none_t, transfer_none_t>::wrapper<&self::vmethod_>;
   }
 
   virtual int vmethod_(int a, int b) = 0;
@@ -1044,13 +1051,11 @@ GI_CLASS_IMPL_BEGIN
 
 class DerivedClass
     : public gi::detail::ClassTemplate<DerivedClassDef,
-                                       GObject_::impl::internal::ObjectClass,
-                                       ExampleInterfaceClassImpl>
+          GObject_::impl::internal::ObjectClass, ExampleInterfaceClassImpl>
 {
   typedef DerivedClass self;
   typedef gi::detail::ClassTemplate<DerivedClassDef,
-                                    GObject_::impl::internal::ObjectClass,
-                                    ExampleInterfaceClassImpl>
+      GObject_::impl::internal::ObjectClass, ExampleInterfaceClassImpl>
       super;
 
 public:
@@ -1097,17 +1102,16 @@ class UserObject : public ExampleInterfaceImpl,
 {
 public:
   UserObject()
-      : ObjectImpl(typeid(UserObject), {},
-                   {{NAME_INUMBER, {&prop_itf_int, nullptr}}}),
+      : ObjectImpl(
+            typeid(UserObject), {}, {{NAME_INUMBER, {&prop_itf_int, nullptr}}}),
         signal_demo_(this, "demo"), prop_itf_int(this, NAME_INUMBER),
-        prop_int(this, "prop_int", "prop_int", "prop_int", 0, 10,
-                 DEFAULT_PROP_INT),
+        prop_int(
+            this, "prop_int", "prop_int", "prop_int", 0, 10, DEFAULT_PROP_INT),
         prop_bool(this, "prop_bool", "prop_bool", "prop_bool", false),
         prop_str(this, "prop_str", "prop_str", "prop_str", ""),
         prop_object(this, "prop_object", "prop_object", "prop_object"),
         prop_enum(this, "prop_enum", "prop_enum", "prop_enum")
-  {
-  }
+  {}
 
   int vmethod_(int a) override { return 5 * a; }
 
@@ -1159,9 +1163,8 @@ test_impl()
       bool notified = false;
       auto proxy = u.prop_int.get_proxy();
       auto l = proxy.signal_notify().slot(
-          [&notified](GObject_::Object, GObject_::ParamSpec) {
-            notified = true;
-          });
+          [&notified](
+              GObject_::Object, GObject_::ParamSpec) { notified = true; });
       GObject_::SignalScopedConnection conn =
           make_connection(proxy.signal_notify().connect(l), l, u);
       assert(u.prop_int == DEFAULT_PROP_INT);
