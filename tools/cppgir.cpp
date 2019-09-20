@@ -174,19 +174,21 @@ main(int argc, char *argv[])
   po::options_description desc("Supported options");
   std::vector<std::string> girs, ignore_files, suppress_files;
   std::string gir_path_op;
-  desc.add_options()(OP_HELP, "produce help message")(
-      "debug", po::value<int>(&debug_level), "debug level")(
-      "gir", po::value<std::vector<std::string>>(&girs), "GIR to process")(
-      "ignore", po::value<std::string>(&fpath_ignore),
-      "colon separated ignore files")("suppression",
-                                      po::value<std::string>(&fpath_suppress),
-                                      "colon separated suppression files")(
-      "gen-suppression", po::value<std::string>(&fpath_gen_suppress),
-      "generate suppression file")(
-      "output", po::value<std::string>(&output_dir), "output directory")(
-      "gir-path", po::value<std::string>(&gir_path_op),
-      "colon separated GIR search path")(OP_CLASS,
-                                         "generate class implementation");
+  // clang-format off
+  desc.add_options()(OP_HELP, "produce help message")
+    ("debug", po::value<int>(&debug_level), "debug level")
+    ("gir", po::value<std::vector<std::string>>(&girs), "GIR to process")
+    ("ignore", po::value<std::string>(&fpath_ignore),
+        "colon separated ignore files")
+    ("suppression", po::value<std::string>(&fpath_suppress),
+        "colon separated suppression files")
+    ("gen-suppression", po::value<std::string>(&fpath_gen_suppress),
+        "generate suppression file")
+    ("output", po::value<std::string>(&output_dir), "output directory")
+    ("gir-path", po::value<std::string>(&gir_path_op),
+        "colon separated GIR search path")
+    (OP_CLASS, "generate class implementation");
+  // clang-format on
 
   po::positional_options_description p;
   p.add("gir", -1);
