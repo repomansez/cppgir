@@ -248,3 +248,15 @@ install(EXPORT ${TARGETS_EXPORT_NAME}
   NAMESPACE CppGir::
   DESTINATION ${CONFIG_PACKAGE_LOCATION}
 )
+
+# uninstall target;
+# intermediate directories are not removed though
+if(NOT TARGET uninstall)
+  configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cmake-uninstall.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake"
+    IMMEDIATE @ONLY)
+
+  add_custom_target(uninstall
+    COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake)
+endif()
