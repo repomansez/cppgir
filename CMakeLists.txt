@@ -179,7 +179,7 @@ endforeach ()
 # manpage processor
 find_program(RONN ronn DOC "ronn markdown man page processor")
 if (${RONN} STREQUAL "RONN-NOTFOUND")
-    message(WARNING "ronn manpage processor not found; install target will fail")
+    message(WARNING "ronn manpage processor not found; not building manpage")
 else ()
     add_custom_command(OUTPUT cppgir.1
         COMMAND ${RONN} --roff --pipe ${CMAKE_CURRENT_LIST_DIR}/docs/cppgir.md > cppgir.1
@@ -200,8 +200,10 @@ install(FILES README.md docs/cppgir.md
     DESTINATION ${CMAKE_INSTALL_FULL_DOCDIR})
 install(DIRECTORY examples
     DESTINATION ${CMAKE_INSTALL_FULL_DOCDIR})
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/cppgir.1
-    DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1)
+if (TARGET manpages)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/cppgir.1
+        DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1)
+endif()
 
 # pkgconfig
 set(PKG_CONFIG "${CMAKE_BINARY_DIR}/${PROJECT_NAME}.pc")
