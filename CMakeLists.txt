@@ -134,7 +134,7 @@ if (GST_FOUND)
         target_sources(example-gst PRIVATE ${GENSRC})
         set_property(SOURCE ${GENSRC} PROPERTY GENERATED true)
     endforeach ()
-    target_link_libraries(example-gst ${GST_LDFLAGS} ${GST_PB_LDFLAGS})
+    target_link_libraries(example-gst PRIVATE ${GST_LDFLAGS} ${GST_PB_LDFLAGS})
     target_compile_options(example-gst PRIVATE ${GST_CFLAGS} ${GST_PB_CFLAGS})
     set_property(TARGET example-gst PROPERTY CXX_STANDARD 14)
 
