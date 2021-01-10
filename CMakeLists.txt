@@ -63,7 +63,11 @@ set_property(TARGET cppgir PROPERTY CXX_STANDARD 14)
 add_library(gi INTERFACE)
 target_include_directories(gi INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/gi>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/override>"
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}/gi>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}/override>"
 )
 
 include(FindPkgConfig)
@@ -169,7 +173,8 @@ endif ()
 
 add_custom_target(wrappers DEPENDS ${GENERATED_DIR})
 foreach (example ${EXAMPLE_TARGETS})
-    target_include_directories(${example} PRIVATE "gi" "override" ${GENERATED_DIR})
+    target_link_libraries(${example} PRIVATE gi)
+    target_include_directories(${example} PRIVATE ${GENERATED_DIR})
     add_dependencies(${example} wrappers)
 endforeach ()
 
