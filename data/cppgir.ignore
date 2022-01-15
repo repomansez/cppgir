@@ -88,3 +88,5 @@ Gtk:class:Plug
 Gtk:class:Socket
 # private
 Gtk:method:gtk_widget_path_iter_add_qclass
+# missing in summary header gtk-a11y.h
+Gtk:class:HeaderBarAccessible
