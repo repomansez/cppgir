@@ -320,8 +320,10 @@ private:
     // runtime signature check
     detail::signal_type<F>::check(gobj_type_(), signal);
     auto w = new detail::transform_signal_wrapper<F>(std::forward<Functor>(f));
+    // mind gcc's -Wcast-function-type
     return g_signal_connect_data(gobj_(), signal.c_str(),
-        (GCallback)&w->wrapper, w, (GClosureNotify)&w->destroy, flags);
+        (GCallback)&w->wrapper, w, (GClosureNotify)(GCallback)&w->destroy,
+        flags);
   }
 
 public:
