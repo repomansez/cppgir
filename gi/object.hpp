@@ -79,7 +79,9 @@ struct Parameter
   detail::Value value;
 };
 
+#ifndef GI_DECLARE_GTYPE_VALUE
 static_assert(sizeof(Parameter) == sizeof(GParameter), "");
+#endif
 
 inline void
 fill_parameters(Parameter *)
