@@ -1196,7 +1196,7 @@ public:
               errors.push_back("not a callback since no user_data");
 
             if (check_errors())
-              return def;
+              return std::move(def);
 
             // duplicate could happen for a special boxed output
             // which is never returned in a tuple
@@ -1224,7 +1224,7 @@ public:
       }
     }
 
-    return def;
+    return std::move(def);
   }
 
   FunctionDefinition process(const pt::ptree::value_type *entry,
@@ -1265,7 +1265,7 @@ public:
 
       out << oss_decl.str() << std::endl;
       impl << oss_impl.str() << std::endl;
-      return def;
+      return std::move(def);
     } catch (std::runtime_error &ex) {
       auto err = fmt::format("// FAILURE on {}; {}", func.c_id, ex.what());
       out << err << std::endl;
