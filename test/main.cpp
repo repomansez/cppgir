@@ -926,7 +926,7 @@ test_signal()
     bool exc = false;
     try {
       func();
-    } catch (std::exception) {
+    } catch (std::exception &) {
       exc = true;
     }
     assert(exc);
