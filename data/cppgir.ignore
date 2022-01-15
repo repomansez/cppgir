@@ -18,8 +18,8 @@ GLib:.*:.*g_strv_contains.*
 GLib:.*:g_unichar_to_utf8
 # not needed; cause trouble otherwise
 #GLib:record:ByteArray
-#GLib:record:PtrArray
 #GLib:record:Bytes
+GLib:record:PtrArray
 GLib:record:Array
 GLib:record:S?List
 GLib:record:HashTable
