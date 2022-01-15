@@ -312,7 +312,7 @@ get_value(const GValue * /*val*/)
 // simple (RAII) Value wrapper for (internal) use
 struct Value : public GValue, noncopyable
 {
-  void clear() { memset(this, 0, sizeof(*this)); }
+  void clear() { memset((void *)this, 0, sizeof(*this)); }
 
   Value() { clear(); }
 
@@ -336,14 +336,14 @@ struct Value : public GValue, noncopyable
   // let's not copy, but ok to move around
   Value(Value &&other)
   {
-    memcpy(this, &other, sizeof(*this));
+    memcpy((void *)this, &other, sizeof(*this));
     other.clear();
   }
 
   Value &operator=(Value &&other)
   {
     if (this != &other) {
-      memcpy(this, &other, sizeof(*this));
+      memcpy((void *)this, &other, sizeof(*this));
       other.clear();
     }
     return *this;
@@ -357,6 +357,8 @@ struct Value : public GValue, noncopyable
 };
 
 // we really rely upon this as part of the ABI
+// justifies operations above and some explicit casts above
+// (to avoid -Wclass-memaccess)
 static_assert(sizeof(Value) == sizeof(GValue), "unsupported compiler");
 
 template<typename R>
