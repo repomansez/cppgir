@@ -22,16 +22,29 @@ class context_scheduler : public boost::fibers::algo::round_robin
   GSourceFuncs funcs{};
   GLib::MainContext ctx_;
   src *source_;
-  GLib::Source timeout_;
   boost::fibers::condition_variable cond_;
   boost::fibers::mutex mtx_;
-  bool prepare_ = false;
+  using clock_type = std::chrono::steady_clock;
+  clock_type::time_point target_time_;
   bool dispatching_ = false;
 
-  static gboolean src_prepare(GSource *source, gint * /*timeout_i*/)
+  static gboolean src_prepare(GSource *source, gint *timeout_i)
   {
     auto s = (src *)(source);
-    return s->scheduler->prepare_;
+    auto abs_time = s->scheduler->target_time_;
+    if (abs_time == clock_type::time_point()) {
+      return TRUE;
+    } else if (clock_type::time_point::max() != abs_time) {
+      auto to = abs_time - std::chrono::steady_clock::now();
+      int ms =
+          std::chrono::duration_cast<std::chrono::milliseconds>(to).count();
+      ms = std::max(ms, 0);
+      if (timeout_i)
+        *timeout_i = ms;
+      return ms <= 0;
+    } else {
+      return FALSE;
+    }
   }
 
   static gboolean src_dispatch(
@@ -47,7 +60,6 @@ class context_scheduler : public boost::fibers::algo::round_robin
     // all available work has been done while we were waiting above
     // no need to dispatch again until new work
     // which we accept as of now (due to mainloop activity)
-    sched->prepare_ = false;
     return G_SOURCE_CONTINUE;
   }
 
@@ -67,77 +79,38 @@ public:
   {
     g_source_destroy(source_);
     g_source_unref(source_);
-    if (timeout_)
-      timeout_.destroy();
   }
 
   void awakened(boost::fibers::context *t) noexcept override
   {
-    // NOTE:
-    // has_ready_fibers() is almost always true,
-    // since ready queue never becomes empty
-    // (dispatcher context is always added to ready queue)
-    // (see fiber/src/scheduler.cpp:dispatch())
-
-    // so we detect new work to do this way
-    // at least if not awaking our own cond
-    // which will place main and dispatcher context into ready queue again
-
     // delegate first
     super::awakened(t);
     // arrange for dispatch of work
-    if (!prepare_) {
-      if (timeout_)
-        timeout_.destroy();
-      prepare_ = true;
-    }
-  }
-
-  void trigger(int ms)
-  {
-    // re-trigger dispatch
-    timeout_ = GLib::timeout_source_new(ms);
-    auto do_timeout = [this] {
-      prepare_ = true;
-      return G_SOURCE_CONTINUE;
-    };
-    timeout_.set_callback<GLib::SourceFunc>(do_timeout);
-    timeout_.attach(ctx_);
+    // discard awake of source dispatch
+    if (!dispatching_)
+      target_time_ = {};
   }
 
   void suspend_until(
       std::chrono::steady_clock::time_point const &abs_time) noexcept override
   {
-    if (timeout_)
-      timeout_.destroy();
-    if (std::chrono::steady_clock::time_point::max() != abs_time) {
-      // arrange main loop trigger at proper time
-      auto to = abs_time - std::chrono::steady_clock::now();
-      int ms =
-          std::chrono::duration_cast<std::chrono::milliseconds>(to).count();
-      ms = std::max(ms, 0);
-      trigger(ms);
-    }
-    // could have arrived here without prepare_ true (e.g. sleep in main)
-    // so make sure to suppress clearing timeout during awake
-    prepare_ = true;
     // release dispatch
     // should only end up here while dispatching in source
     // (rather than inadvertently trying to block main loop,
     // which would then lead to busy loop)
     assert(dispatching_);
+    target_time_ = abs_time;
     cond_.notify_one();
-    // but need not return at once
-    // note that flag is unset after awake may have been triggered above
   }
 
   // might be called from a different thread
   void notify() noexcept override
   {
-    // cancel timer
-    if (timeout_)
-      timeout_.destroy();
-    trigger(0);
+    // discard our own notify above to resume source dispatch
+    if (dispatching_)
+      return;
+    target_time_ = {};
+    ctx_.wakeup();
   }
 };
 
