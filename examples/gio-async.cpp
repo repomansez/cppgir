@@ -26,6 +26,7 @@ class context_scheduler : public boost::fibers::algo::round_robin
   boost::fibers::condition_variable cond_;
   boost::fibers::mutex mtx_;
   bool prepare_ = false;
+  bool dispatching_ = false;
 
   static gboolean src_prepare(GSource *source, gint * /*timeout_i*/)
   {
@@ -39,8 +40,10 @@ class context_scheduler : public boost::fibers::algo::round_robin
     auto s = (src *)(source);
     auto sched = s->scheduler;
     // wait here to give (other) fibers a chance
+    sched->dispatching_ = true;
     std::unique_lock<boost::fibers::mutex> lk(sched->mtx_);
     sched->cond_.wait(lk);
+    sched->dispatching_ = false;
     // all available work has been done while we were waiting above
     // no need to dispatch again until new work
     // which we accept as of now (due to mainloop activity)
@@ -119,6 +122,10 @@ public:
     // so make sure to suppress clearing timeout during awake
     prepare_ = true;
     // release dispatch
+    // should only end up here while dispatching in source
+    // (rather than inadvertently trying to block main loop,
+    // which would then lead to busy loop)
+    assert(dispatching_);
     cond_.notify_one();
     // but need not return at once
     // note that flag is unset after awake may have been triggered above
