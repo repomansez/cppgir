@@ -617,6 +617,17 @@ test_exception()
   assert(e.matches(domain, code));
 
   check_error(nullptr);
+  err = g_error_new_literal(domain, code, msg);
+  detail::make_unexpected(err);
+  bool value = true;
+  auto r = make_result<bool>(value, nullptr);
+  static_assert(detail::is_result<decltype(r)>::value, "");
+  static_assert(!detail::is_result<bool>::value, "");
+  // make sure we have bool result
+  auto s = expect(std::move(r));
+  static_assert(std::is_same<bool, decltype(s)>::value, "");
+  auto &e2 = expect(e);
+  assert(&e2 == &e);
 }
 
 void

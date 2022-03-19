@@ -20,7 +20,7 @@ receive(Gio::Socket s, GLib::IOCondition /*cond*/)
       0,
   };
   Gio::SocketAddress a;
-  int count = s.receive_from(&a, buffer, sizeof(buffer));
+  int count = gi::expect(s.receive_from(&a, buffer, sizeof(buffer)));
   if (count > 0) {
     // let's see where it came from
     std::string origin("someone");
@@ -43,8 +43,8 @@ receive(Gio::Socket s, GLib::IOCondition /*cond*/)
 Gio::Socket
 open(bool listen)
 {
-  auto socket = Gio::Socket::new_(Gio::SocketFamily::IPV4_,
-      Gio::SocketType::DATAGRAM_, Gio::SocketProtocol::DEFAULT_);
+  auto socket = gi::expect(Gio::Socket::new_(Gio::SocketFamily::IPV4_,
+      Gio::SocketType::DATAGRAM_, Gio::SocketProtocol::DEFAULT_));
 
   auto address = Gio::InetSocketAddress::new_from_string(localhost, 0);
   socket.bind(address, false);
@@ -78,7 +78,7 @@ main(int argc, char **argv)
   std::cout << "will send message " << msg << std::endl;
 
   auto recv = open(true);
-  auto local = recv.get_local_address();
+  auto local = gi::expect(recv.get_local_address());
   auto send = open(false);
   send.send_to(local, (guint8 *)msg.data(), msg.size(), nullptr);
 

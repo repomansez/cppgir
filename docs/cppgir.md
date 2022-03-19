@@ -46,6 +46,10 @@ concepts used in the following descriptions.
 * `--class`:
   Requests generation of implementation class code needed for subclassing.
 
+* `--expected`:
+  Use an error return type based on [std::expected](http://wg21.link/p0323) proposal
+  (as opposed to throwing exception).
+
 
 ## BACKGROUND
 
@@ -77,8 +81,16 @@ handled by a `std::shared_ptr` (with `g_boxed_free` deleter) and suitable
 helper methods. Various enum, (static) method, functions, typedef (for
 callback) fill in the rest.
 
-However, some additional specifications on how subclasses and interfaces are
-mapped are in order. A subclass in the GObject world is directly mapped as a
+Functions that involve the usual `GError` return pattern are wrapped in a few
+ways.  On the one hand, in a straight way, where the error is a (wrapped error)
+output parameter.  Alternatively, the error parameter is removed from the
+signature.  In that case it is "returned" by either throwing the (wrapped) error
+(which is also a `std::exception` subclasss), or by returning a suitable
+`expected` type (with the wrapped error type as error type). While throwing is
+default behaviour, the latter can be requested using `--expected` option.
+
+Some additional specifications on how subclasses and interfaces are mapped
+may also be in order. A subclass in the GObject world is directly mapped as a
 subclass in the C++ binding. However, if a GObject implements an interface, the
 generated class does not inherit from the interface's (generated) class. This
 is mostly of a matter of implementation choice (and to ensure its lightweight
@@ -273,7 +285,7 @@ been set. The following environment variables are considered, and have the same
 meaning as the corresponding command-line option:
 
   `GI_DEBUG`, `GI_IGNORE`, `GI_SUPPRESSION`, `GI_GEN_SUPPRESSION`, `GI_OUTPUT`,
-  `GI_CLASS`, `GI_GIR_PATH`
+  `GI_CLASS`, `GI_EXPECTED`, `GI_GIR_PATH`
 
 In addition to the above, `GI_GIR` can specify a colon-separated lists of GIRs
 (specified as on command-line).

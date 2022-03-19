@@ -31,6 +31,7 @@ struct FunctionGenerator : public GeneratorBase
   enum class opt_except {
     NOEXCEPT,
     THROW,
+    EXPECTED,
     GERROR,
     DEFAULT = NOEXCEPT,
     ALT = GERROR
@@ -843,6 +844,9 @@ public:
       cpp_ret = fmt::format(
           "std::tuple<{}>", join_outputs(def.cpp_outputs, &Output::type));
     }
+    if (options.except == opt_except::EXPECTED) {
+      cpp_ret = fmt::format("gi::result<{}>", cpp_ret);
+    }
     const auto &cpp_decl = def.cpp_decl_unfolded;
     // generate based on type
     if (kind == EL_SIGNAL) {
@@ -896,6 +900,10 @@ public:
       } else if (def.cpp_outputs.size() > 1) {
         returns = fmt::format("return std::make_tuple ({});",
             join_outputs(def.cpp_outputs, &Output::value));
+      }
+      if (options.except == opt_except::EXPECTED && returns.empty()) {
+        // expected<void> is no longer void, so needs explicit return
+        returns = "return {};";
       }
       oss_impl << "{" << std::endl;
       // prevent calling NULL in case of vmethod
@@ -1062,7 +1070,9 @@ public:
       // fixed signature
       sig_ctype.c_decl.push_back("GError ** error");
       sig_ptype.c_decl.push_back("GError ** error");
-      do_except = {opt_except::THROW, opt_except::GERROR};
+      do_except = {
+          ctx.options.expected ? opt_except::EXPECTED : opt_except::THROW,
+          opt_except::GERROR};
     }
 
     // we collected enough info so far to reconstruct original declaration
@@ -1139,9 +1149,16 @@ public:
       // deal with it here
       switch (options.except) {
         case opt_except::THROW:
+        case opt_except::EXPECTED:
           def.pre_call.push_back("GError *error = NULL");
           def.c_call[def.c_call.size() + 10] = "&error";
-          def.post_call.push_back("gi::check_error (error)");
+          if (options.except == opt_except::THROW) {
+            def.post_call.push_back("gi::check_error (error)");
+          } else {
+            // terminating ; added later
+            def.post_call.push_back(
+                "if (error) gi::detail::make_unexpected (error)");
+          }
           break;
         case opt_except::GERROR: {
           // simulate optional output error parameter

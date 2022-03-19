@@ -300,7 +300,7 @@ main(int argc, char **argv)
   // make it URL if not so
   if (!Gst::Uri::is_valid(url)) {
     try {
-      url = Gst::filename_to_uri(url);
+      url = gi::expect(Gst::filename_to_uri(url));
     } catch (const GLib::Error &ex) {
       die(ex.what());
     }

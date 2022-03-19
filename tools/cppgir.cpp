@@ -163,6 +163,7 @@ main(int argc, char *argv[])
   auto fpath_gen_suppress = wrap(getenv("GI_GEN_SUPPRESSION"));
   auto output_dir = wrap(getenv("GI_OUTPUT"));
   int doclass = getnumber("GI_CLASS");
+  int use_expected = getnumber("GI_EXPECTED");
 
   auto gir_path = wrap(getenv("GI_GIR_PATH"));
   auto gir_top = wrap(getenv("GI_GIR"));
@@ -170,6 +171,7 @@ main(int argc, char *argv[])
   // then consider options
   const char *const OP_HELP = "help";
   const char *const OP_CLASS = "class";
+  const char *const OP_EXPECTED = "expected";
   po::options_description desc("Supported options");
   std::vector<std::string> girs, ignore_files, suppress_files;
   std::string gir_path_op;
@@ -186,7 +188,8 @@ main(int argc, char *argv[])
     ("output", po::value<std::string>(&output_dir), "output directory")
     ("gir-path", po::value<std::string>(&gir_path_op),
         "colon separated GIR search path")
-    (OP_CLASS, "generate class implementation");
+    (OP_CLASS, "generate class implementation")
+    (OP_EXPECTED, "use expected<> return rather than exception");
   // clang-format on
 
   po::positional_options_description p;
@@ -217,6 +220,7 @@ main(int argc, char *argv[])
     _loglevel = (Log)debug_level;
 
   doclass |= vm.count(OP_CLASS);
+  use_expected |= vm.count(OP_EXPECTED);
 
   std::vector<std::string> girdirs;
   for (auto &&v : {gir_path, gir_path_op})
@@ -268,6 +272,7 @@ main(int argc, char *argv[])
   GeneratorOptions options;
   options.rootdir = output_dir;
   options.classimpl = doclass;
+  options.expected = use_expected;
 
   logger(Log::INFO, "generating to directory {}", options.rootdir);
 

@@ -41,6 +41,7 @@
 #include "container.hpp"
 #include "enumflag.hpp"
 #include "exception.hpp"
+#include "expected.hpp"
 #include "object.hpp"
 #include "objectclass.hpp"
 

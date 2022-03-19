@@ -177,7 +177,7 @@ async_client(int port, int id, int &count)
   std::cout << sid << ": connect" << std::endl;
   auto client = Gio::SocketClient::new_();
   client.connect_async(dest, w);
-  auto conn = client.connect_finish(w.get());
+  auto conn = gi::expect(client.connect_finish(w.get()));
 
   // say something
   auto os = conn.get_output_stream();
@@ -192,7 +192,7 @@ async_client(int port, int id, int &count)
   while (1) {
     guint8 data[1024];
     is.read_async(data, sizeof(data), GLib::PRIORITY_DEFAULT_, w);
-    auto size = is.read_finish(w.get());
+    auto size = gi::expect(is.read_finish(w.get()));
     if (!size)
       break;
     std::string msg(data, data + size);
@@ -223,7 +223,7 @@ async_handle_client(Gio::SocketConnection conn)
     GLib::Error error;
     is.read_async(data, sizeof(data), GLib::PRIORITY_DEFAULT_,
         w.timeout(std::chrono::milliseconds(200)), w);
-    auto size = is.read_finish(w.get(), &error);
+    auto size = gi::expect(is.read_finish(w.get(), &error));
     if (error) {
       if (error.matches(G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
         break;
@@ -246,14 +246,15 @@ async_server(int clients, int &port)
   async_future w;
 
   auto listener = Gio::SocketListener::new_();
-  port = listener.add_any_inet_port();
+  port = gi::expect(listener.add_any_inet_port());
 
   int count = 0;
   while (count < clients) {
     // accept clients
     std::cout << "server: accepting" << std::endl;
     listener.accept_async(w);
-    auto conn = listener.accept_finish(w.get(), (GObject_::Object *)nullptr);
+    auto conn = gi::expect(
+        listener.accept_finish(w.get(), (GObject_::Object *)nullptr));
 
     // spawn client handler
     std::cout << "server: new connection" << std::endl;

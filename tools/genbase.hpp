@@ -13,6 +13,8 @@ struct GeneratorOptions
   std::string rootdir;
   // generate implementation classes
   bool classimpl;
+  // use expected<> return iso exception throwing
+  bool expected;
 };
 
 struct GeneratorContext

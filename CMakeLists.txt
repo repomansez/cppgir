@@ -19,6 +19,9 @@ if (${CMAKE_C_COMPILER_ID} STREQUAL "Clang")
     set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fstandalone-debug")
 endif()
 
+## OPTIONS ##
+
+option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
 
 ## CONTENT ##
 
@@ -99,6 +102,10 @@ endif ()
 
 # generated wrappers' dir
 set (GENERATED_DIR "/tmp/gi")
+if (EXAMPLES_EXPECTED)
+    set (GENERATED_DIR "/tmp/gi_expected")
+    set (GENERATED_ARGS "--expected")
+endif ()
 
 if (GOBJECT_FOUND)
     add_executable(example-gobject EXCLUDE_FROM_ALL examples/gobject.cpp)
@@ -168,7 +175,7 @@ add_custom_command(OUTPUT ${GENERATED_DIR}
     COMMENT "Generating wrapper code for: ${EXAMPLE_NS}"
     DEPENDS cppgir
     COMMAND cppgir --class --ignore ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
-        --output ${GENERATED_DIR} ${EXAMPLE_NS}
+        ${GENERATED_ARGS} --output ${GENERATED_DIR} ${EXAMPLE_NS}
     COMMAND cmake -E touch_nocreate ${GENERATED_DIR}
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR})
 

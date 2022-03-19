@@ -20,7 +20,7 @@ on_reply(GObject_::Object ob, Gio::AsyncResult result)
   try {
     auto connection = gi::object_cast<Gio::DBusConnection>(ob);
 
-    auto call_result = connection.call_finish(result);
+    auto call_result = gi::expect(connection.call_finish(result));
     // get single array child
     auto names = call_result.get_child_value(0);
     int count = names.n_children();
@@ -43,7 +43,7 @@ int
 main(int argc, char ** /*argv*/)
 {
   auto bustype = argc <= 1 ? Gio::BusType::SESSION_ : Gio::BusType::SYSTEM_;
-  auto connection = Gio::bus_get_sync(bustype);
+  auto connection = gi::expect(Gio::bus_get_sync(bustype));
 
   connection.call("org.freedesktop.DBus", "/org/freedesktop/DBus",
       "org.freedesktop.DBus", "ListNames", nullptr, nullptr,
