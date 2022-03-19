@@ -22,6 +22,13 @@ endif()
 
 ## CONTENT ##
 
+set(EXPECTED_LITE_INCLUDE "expected-lite/include")
+if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}/nonstd/expected.hpp)
+    include_directories(${EXPECTED_LITE_INCLUDE})
+else ()
+    message (FATAL_ERROR "missing submodule expected-lite")
+endif ()
+
 find_package(Boost 1.58 REQUIRED COMPONENTS program_options)
 
 find_path(FORMAT_INCLUDE_DIRS fmt/format.h)
@@ -200,6 +207,8 @@ install(TARGETS cppgir
 # headers
 install(DIRECTORY gi override
     DESTINATION ${CMAKE_INSTALL_FULL_INCLUDEDIR}/${PROJECT_NAME})
+install(DIRECTORY ${EXPECTED_LITE_INCLUDE}/nonstd
+    DESTINATION ${CMAKE_INSTALL_FULL_INCLUDEDIR}/${PROJECT_NAME}/gi)
 
 # doc
 install(FILES README.md docs/cppgir.md
