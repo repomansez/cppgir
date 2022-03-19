@@ -903,9 +903,10 @@ public:
       if (kind == EL_VIRTUAL_METHOD) {
         // FIXME ?? it is unfortunate that the superclass has NULL in
         // this entry whereas the subclass had to fill in something to
-        // allow for vmethod override so as long as the user
-        // sub-subclass does not override the default virtual method,
-        // the return value here is a bit nasty and hoping for the best
+        // allow for vmethod override
+        // so as long as the user sub-subclass does not override the default
+        // virtual method, the return value here is a bit nasty and
+        // hoping for the best
         // (though *mm does no better here) ...
         auto retexp = fmt::format(
             "return {};", cpp_ret == CPP_VOID ? EMPTY : cpp_ret + "{}");
@@ -938,7 +939,7 @@ public:
   {
     auto &name = func.name;
 
-    bool callee = kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD;
+    const bool callee = kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD;
     // pass over parameters to collect info to assemble signature
     struct signature
     {
@@ -1134,9 +1135,8 @@ public:
         }
       }
 
-      // if marked throws, GError argument is not mentioned in argument
-      // list deal with it here
-      // TODO sprinkle noexcept specification ?
+      // if marked throws, GError argument is not mentioned in argument list
+      // deal with it here
       switch (options.except) {
         case opt_except::THROW:
           def.pre_call.push_back("GError *error = NULL");
