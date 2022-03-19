@@ -25,27 +25,7 @@ class context_scheduler : public boost::fibers::algo::round_robin
   boost::fibers::condition_variable cond_;
   boost::fibers::mutex mtx_;
   using clock_type = std::chrono::steady_clock;
-  clock_type::time_point target_time_;
   bool dispatching_ = false;
-
-  static gboolean src_prepare(GSource *source, gint *timeout_i)
-  {
-    auto s = (src *)(source);
-    auto abs_time = s->scheduler->target_time_;
-    if (abs_time == clock_type::time_point()) {
-      return TRUE;
-    } else if (clock_type::time_point::max() != abs_time) {
-      auto to = abs_time - std::chrono::steady_clock::now();
-      int ms =
-          std::chrono::duration_cast<std::chrono::milliseconds>(to).count();
-      ms = std::max(ms, 0);
-      if (timeout_i)
-        *timeout_i = ms;
-      return ms <= 0;
-    } else {
-      return FALSE;
-    }
-  }
 
   static gboolean src_dispatch(
       GSource *source, GSourceFunc /*callback*/, gpointer /*user_data*/)
@@ -67,7 +47,6 @@ public:
   context_scheduler(GLib::MainContext ctx) : ctx_(ctx)
   {
     // this is a bit too much for bindings, so handle the raw C way
-    funcs.prepare = src_prepare;
     funcs.dispatch = src_dispatch;
     auto s = g_source_new(&funcs, sizeof(src));
     source_ = (src *)(s);
@@ -88,7 +67,7 @@ public:
     // arrange for dispatch of work
     // discard awake of source dispatch
     if (!dispatching_)
-      target_time_ = {};
+      g_source_set_ready_time(source_, 0);
   }
 
   void suspend_until(
@@ -98,9 +77,30 @@ public:
     // should only end up here while dispatching in source
     // (rather than inadvertently trying to block main loop,
     // which would then lead to busy loop)
-    assert(dispatching_);
-    target_time_ = abs_time;
-    cond_.notify_one();
+    if (dispatching_) {
+      // derive time of subsequent dispatch
+      if (clock_type::time_point::max() != abs_time) {
+        auto to = abs_time - std::chrono::steady_clock::now();
+        int ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(to).count();
+        ms = std::max(ms, 0);
+        g_source_set_ready_time(source_, g_get_monotonic_time() + ms);
+      } else {
+        g_source_set_ready_time(source_, -1);
+      }
+      // release source dispatching
+      cond_.notify_one();
+    } else {
+      // suspend is requested, so there is nothing to do for a while
+      // so in particular the main fiber is then also blocked (e.g. some sleep)
+      // such main loop blocking is also/still not allowed
+      // (if such is active)
+      g_assert(g_main_depth() == 0);
+      // no running loop (so also no dispatch)
+      // so delegate to the usual scheduling
+      // (which will really block the hard way, rather than poll)
+      super::suspend_until(abs_time);
+    }
   }
 
   // might be called from a different thread
@@ -109,7 +109,6 @@ public:
     // discard our own notify above to resume source dispatch
     if (dispatching_)
       return;
-    target_time_ = {};
     ctx_.wakeup();
   }
 };
