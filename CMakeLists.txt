@@ -188,6 +188,7 @@ if (${RONN} STREQUAL "RONN-NOTFOUND")
 else ()
     add_custom_command(OUTPUT cppgir.1
         COMMAND ${RONN} --roff --pipe ${CMAKE_CURRENT_LIST_DIR}/docs/cppgir.md > cppgir.1
+        DEPENDS docs/cppgir.md
         WORKING_DIRECTORY .)
     add_custom_target(manpages ALL DEPENDS cppgir.1)
 endif()
