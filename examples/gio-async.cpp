@@ -264,7 +264,8 @@ async_server(int clients, int &port)
   }
 
   // wait a bit and shutdown
-  boost::this_fiber::sleep_for(std::chrono::milliseconds(100));
+  // wait long enough to test the out-of-loop join below
+  boost::this_fiber::sleep_for(std::chrono::milliseconds(1000));
   std::cout << "server: shutdown" << std::endl;
 }
 
