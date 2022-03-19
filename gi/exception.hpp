@@ -1,5 +1,5 @@
-#ifndef EXCEPTION_HPP
-#define EXCEPTION_HPP
+#ifndef GI_EXCEPTION_HPP
+#define GI_EXCEPTION_HPP
 
 #include <exception>
 #include <glib.h>
@@ -142,4 +142,4 @@ check_error(GError *error)
 
 } // namespace gi
 
-#endif // EXCEPTION_HPP
+#endif // GI_EXCEPTION_HPP

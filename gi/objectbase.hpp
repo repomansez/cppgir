@@ -1,5 +1,5 @@
-#ifndef OBJECTBASE_HPP
-#define OBJECTBASE_HPP
+#ifndef GI_OBJECTBASE_HPP
+#define GI_OBJECTBASE_HPP
 
 #include <type_traits>
 #include <utility>
@@ -167,4 +167,4 @@ typedef WrapperBase<GVariant, GVariantFuncs, G_TYPE_VARIANT> VariantWrapper;
 
 } // namespace gi
 
-#endif // OBJECTBASE_HPP
+#endif // GI_OBJECTBASE_HPP

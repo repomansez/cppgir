@@ -1,5 +1,5 @@
-#ifndef OBJECT_HPP
-#define OBJECT_HPP
+#ifndef GI_OBJECT_HPP
+#define GI_OBJECT_HPP
 
 #include "callback.hpp"
 #include "container.hpp"
@@ -560,4 +560,4 @@ make_connection(
 
 } // namespace gi
 
-#endif // OBJECT_HPP
+#endif // GI_OBJECT_HPP

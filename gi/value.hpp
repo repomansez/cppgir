@@ -1,5 +1,5 @@
-#ifndef VALUE_HPP
-#define VALUE_HPP
+#ifndef GI_VALUE_HPP
+#define GI_VALUE_HPP
 
 #include "base.hpp"
 #include "exception.hpp"
@@ -486,4 +486,4 @@ struct declare_cpptype_of<GValue>
 
 } // namespace gi
 
-#endif // VALUE_HPP
+#endif // GI_VALUE_HPP

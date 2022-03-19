@@ -1,5 +1,5 @@
-#ifndef PARAMSPEC_HPP
-#define PARAMSPEC_HPP
+#ifndef GI_PARAMSPEC_HPP
+#define GI_PARAMSPEC_HPP
 
 #include "objectbase.hpp"
 #include "value.hpp"
@@ -237,4 +237,4 @@ public:
 
 } // namespace gi
 
-#endif // PARAMSPEC_HPP
+#endif // GI_PARAMSPEC_HPP

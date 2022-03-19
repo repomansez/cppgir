@@ -1,5 +1,5 @@
-#ifndef CONTAINER_HPP
-#define CONTAINER_HPP
+#ifndef GI_CONTAINER_HPP
+#define GI_CONTAINER_HPP
 
 #include "base.hpp"
 #include <iterator>
@@ -578,4 +578,4 @@ using detail::unwrap;
 
 } // namespace gi
 
-#endif // CONTAINER_HPP
+#endif // GI_CONTAINER_HPP

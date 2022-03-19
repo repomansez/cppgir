@@ -1,5 +1,5 @@
-#ifndef CALLBACK_HPP
-#define CALLBACK_HPP
+#ifndef GI_CALLBACK_HPP
+#define GI_CALLBACK_HPP
 
 #include "base.hpp"
 

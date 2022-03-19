@@ -1,5 +1,5 @@
-#ifndef OBJECTCLASS_HPP
-#define OBJECTCLASS_HPP
+#ifndef GI_OBJECTCLASS_HPP
+#define GI_OBJECTCLASS_HPP
 
 #include "callback.hpp"
 #include "object.hpp"
@@ -781,4 +781,4 @@ using ObjectImpl = detail::ObjectImpl<Object, detail::ObjectClass>;
 
 } // namespace gi
 
-#endif // OBJECTCLASS_HPP
+#endif // GI_OBJECTCLASS_HPP

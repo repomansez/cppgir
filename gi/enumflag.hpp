@@ -1,5 +1,5 @@
-#ifndef ENUMFLAG_HPP
-#define ENUMFLAG_HPP
+#ifndef GI_ENUMFLAG_HPP
+#define GI_ENUMFLAG_HPP
 
 #include "base.hpp"
 #include "exception.hpp"
@@ -261,4 +261,4 @@ operator^=(FlagType &lhs, FlagType rhs)
  * for now, so as it stands ...
  */
 
-#endif // ENUMFLAG_HPP
+#endif // GI_ENUMFLAG_HPP

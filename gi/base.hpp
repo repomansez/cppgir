@@ -1,5 +1,5 @@
-#ifndef BASE_HPP
-#define BASE_HPP
+#ifndef GI_BASE_HPP
+#define GI_BASE_HPP
 
 #include "boxed.hpp"
 #include "objectbase.hpp"
@@ -555,4 +555,4 @@ struct interface_tag
 
 } // namespace gi
 
-#endif // BASE_HPP
+#endif // GI_BASE_HPP

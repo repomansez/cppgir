@@ -1,5 +1,5 @@
-#ifndef BOXED_HPP
-#define BOXED_HPP
+#ifndef GI_BOXED_HPP
+#define GI_BOXED_HPP
 
 #include <memory>
 
@@ -151,4 +151,4 @@ public:
 
 } // namespace gi
 
-#endif // BOXED_HPP
+#endif // GI_BOXED_HPP
