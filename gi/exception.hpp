@@ -1,15 +1,27 @@
 #ifndef GI_EXCEPTION_HPP
 #define GI_EXCEPTION_HPP
 
+#include "base.hpp"
+
 #include <exception>
 #include <glib.h>
-
-#include "base.hpp"
 
 namespace gi
 {
 namespace detail
 {
+template<typename E>
+[[noreturn]] inline void
+try_throw(E &&e)
+{
+#if GI_CONFIG_EXCEPTIONS
+  throw std::forward<E>(e);
+#else
+  (void)e;
+  abort();
+#endif
+}
+
 inline std::logic_error
 transform_error(GType tp, const char *name = nullptr)
 {
@@ -25,9 +37,9 @@ inline std::logic_error
 unknown_property_error(GType tp, const gchar *property)
 {
   auto n = g_type_name(tp);
-  auto msg = std::string("object of type ") + detail::make_string(n) +
-             " does not have property \'" + detail::make_string(property) +
-             "\'";
+  auto msg =
+      std::string("object of type ") + detail::make_string(n) +
+      " does not have property \'" + detail::make_string(property) + "\'";
   return std::invalid_argument(msg);
 }
 
@@ -137,7 +149,7 @@ inline void
 check_error(GError *error)
 {
   if (error)
-    throw repository::GLib::Error(error);
+    detail::try_throw(repository::GLib::Error(error));
 }
 
 } // namespace gi

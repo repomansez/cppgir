@@ -71,7 +71,7 @@ class EnumValue
   {
     auto c = Traits::get_class(get_type_());
     if (!c) {
-      throw std::invalid_argument("unknown class");
+      detail::try_throw(std::invalid_argument("unknown class"));
     } else {
       return c;
     }
@@ -88,15 +88,15 @@ public:
   EnumValue(EnumType v) : value_(Traits::get_value(get_class(), (int)v))
   {
     if (!value_)
-      throw std::invalid_argument(
-          "invalid value " + std::to_string((unsigned)v));
+      detail::try_throw(std::invalid_argument(
+          "invalid value " + std::to_string((unsigned)v)));
   }
 
   static self get_by_name(const std::string &name)
   {
     auto v = Traits::get_by_name(get_class(), name.c_str());
     if (!v)
-      throw std::invalid_argument("unknown name");
+      detail::try_throw(std::invalid_argument("unknown name"));
     else
       return self(v);
   }
@@ -104,7 +104,7 @@ public:
   {
     auto v = Traits::get_by_nick(get_class(), nick.c_str());
     if (!v)
-      throw std::invalid_argument("unknown nick");
+      detail::try_throw(std::invalid_argument("unknown nick"));
     else
       return self(v);
   }

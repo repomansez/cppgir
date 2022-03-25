@@ -267,7 +267,7 @@ get_value(const GValue *val)
   auto cv =
       static_cast<typename traits::ctype<T>::type>(g_value_dup_object(val));
   if (cv && !g_type_is_a(G_OBJECT_TYPE(cv), traits::gtype<T>::get_type()))
-    throw transform_error(G_OBJECT_TYPE(cv));
+    detail::try_throw(transform_error(G_OBJECT_TYPE(cv)));
   return gi::wrap(cv, transfer_full);
 }
 
@@ -368,7 +368,7 @@ transform_value(const GValue *val)
   detail::Value dest;
   dest.init<R>();
   if (!g_value_transform(val, &dest))
-    throw detail::transform_error(G_VALUE_TYPE(&dest));
+    detail::try_throw(detail::transform_error(G_VALUE_TYPE(&dest)));
   return detail::get_value<R>(&dest);
 }
 

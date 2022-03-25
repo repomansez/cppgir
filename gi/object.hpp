@@ -31,14 +31,14 @@ check_signal_type(GType tp, const std::string &name, GType return_type,
     msg += desc + " type ";
     msg += detail::make_string(g_type_name(expected)) + " != ";
     msg += detail::make_string(g_type_name(actual));
-    throw invalid_signal_callback_error(tp, name, msg);
+    detail::try_throw(invalid_signal_callback_error(tp, name, msg));
   };
 
   // determine signal (detail)
   guint id;
   GQuark detail;
   if (!g_signal_parse_name(name.c_str(), tp, &id, &detail, false) || (id == 0))
-    throw unknown_signal_error(tp, name);
+    detail::try_throw(unknown_signal_error(tp, name));
   // get signal info
   GSignalQuery query;
   g_signal_query(id, &query);
@@ -47,7 +47,7 @@ check_signal_type(GType tp, const std::string &name, GType return_type,
     auto msg = errmsg + "argument count ";
     msg += std::to_string(query.n_params);
     msg += " != " + std::to_string(n_params);
-    throw invalid_signal_callback_error(tp, name, msg);
+    detail::try_throw(invalid_signal_callback_error(tp, name, msg));
   }
   check_types("return", query.return_type, return_type);
   check_types("instance", query.itype, param_types[0]);
@@ -209,7 +209,8 @@ public:
     if (G_VALUE_TYPE(&v) != pspec->value_type) {
       g_value_init(&dest, pspec->value_type);
       if (!g_value_transform(&v, &dest))
-        throw detail::transform_error(pspec->value_type, pspec->name);
+        detail::try_throw(
+            detail::transform_error(pspec->value_type, pspec->name));
       p = &dest;
     }
     g_object_set_property(gobj_(), pspec->name, p);
@@ -233,13 +234,17 @@ public:
   self &set_properties(const std::string &propname, V &&val, Args... args)
   {
     g_object_freeze_notify(gobj_());
+#if GI_CONFIG_EXCEPTIONS
     try {
+#endif
       set_property(propname, std::forward<V>(val));
       set_properties(std::forward<Args>(args)...);
+#if GI_CONFIG_EXCEPTIONS
     } catch (...) {
       g_object_thaw_notify(gobj_());
       throw;
     }
+#endif
     g_object_thaw_notify(gobj_());
     return *this;
   }
@@ -293,7 +298,8 @@ public:
           G_OBJECT_GET_CLASS(gobj_()), propname.c_str());
     }
     if (_throw && !spec)
-      throw detail::unknown_property_error(gobj_type_(), propname.c_str());
+      detail::try_throw(
+          detail::unknown_property_error(gobj_type_(), propname.c_str()));
     return gi::wrap(spec, transfer_none, direction_out);
   }
 
@@ -353,7 +359,7 @@ public:
     guint id;
     GQuark detail;
     if (!g_signal_parse_name(signal.c_str(), gobj_type_(), &id, &detail, true))
-      throw std::out_of_range("unknown signal name: " + signal);
+      detail::try_throw(std::out_of_range("unknown signal name: " + signal));
 
     detail::Value values[] = {
         detail::Value(*this), detail::Value(std::forward<Args>(args))...};

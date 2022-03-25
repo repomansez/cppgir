@@ -87,8 +87,11 @@ public:
       typename traits::ctype<Args>::type... args, caller_type func, void *d)
   {
     // exceptions should not escape into plain C
+#if GI_CONFIG_EXCEPTIONS
     try {
+#endif
       return self_type::template _wrapper<R>(args..., func, d);
+#if GI_CONFIG_EXCEPTIONS
     } catch (const std::exception &exc) {
       // simply report the hard and simple way
       // otherwise catch internally if something else/more is desired
@@ -98,6 +101,7 @@ public:
       g_critical("handler unknown exception");
     }
     return typename traits::ctype<R>::type();
+#endif
   }
 };
 

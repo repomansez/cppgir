@@ -1,6 +1,18 @@
 #ifndef GI_BASE_HPP
 #define GI_BASE_HPP
 
+// attempt to auto-discover exception support:
+#ifndef GI_CONFIG_EXCEPTIONS
+#if defined(_MSC_VER)
+#include <cstddef> // for _HAS_EXCEPTIONS
+#endif
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || (_HAS_EXCEPTIONS)
+#define GI_CONFIG_EXCEPTIONS 1
+#else
+#define GI_CONFIG_EXCEPTIONS 0
+#endif
+#endif
+
 #include "boxed.hpp"
 #include "objectbase.hpp"
 
@@ -43,13 +55,17 @@ public:
 
   ~scope_guard() noexcept(false)
   {
+#if GI_CONFIG_EXCEPTIONS
     auto pending = std::uncaught_exception();
     try {
+#endif
       cleanup_();
+#if GI_CONFIG_EXCEPTIONS
     } catch (...) {
       if (!pending)
         throw;
     }
+#endif
   }
 };
 
