@@ -27,6 +27,10 @@ GLib:record:HashTableIter
 GLib:record:Queue
 # annotation problem
 GLib:VariantType:string_scan
+# conditional constants
+GLib:constant:macro__has_attribute.*
+GLib:constant:.*GETTEXT_DOMAIN
+GLib:constant:.*WIN32.*
 
 # GObject
 GObject:record:Value
