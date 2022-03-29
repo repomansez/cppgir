@@ -628,9 +628,6 @@ test_exception()
   static_assert(std::is_same<bool, decltype(s)>::value, "");
   auto &e2 = expect(e);
   assert(&e2 == &e);
-
-  std::map<int, int> x;
-  x.at(5);
 }
 
 void
