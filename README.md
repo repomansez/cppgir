@@ -13,8 +13,16 @@ C headers and libraries that are being wrapped).
 ## Installation
 
 Building the code generator is based on [CMake](https://cmake.org) and requires
-Boost and [fmtlib](http://fmtlib.net/).  With that in place, the usual steps
-apply, so e.g.
+Boost and [fmtlib](http://fmtlib.net/).  While it obviously depends on distribution,
+these may be typically be obtained by installing following packages;
+
+    libfmt-dev libboost-program-options-dev libboost-dev
+
+The following step will provide an additional dependency as a submodule;
+
+    git submodule update --init
+
+With all that in place, the usual steps apply, so e.g.
 
     mkdir build
     cd build
