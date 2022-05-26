@@ -179,6 +179,20 @@ add_custom_command(OUTPUT ${GENERATED_DIR}
     COMMAND cmake -E touch_nocreate ${GENERATED_DIR}
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR})
 
+# optional Qt example
+find_package(Qt5Core 5.9)
+if (Qt5Core_FOUND)
+    set(CMAKE_INCLUDE_CURRENT_DIR ON)
+    add_executable(example-gio-qt-async EXCLUDE_FROM_ALL examples/gio-qt-async.cpp)
+    target_compile_options(example-gio-qt-async PRIVATE ${GIO_CFLAGS} ${GOBJECT_CFLAGS})
+    target_link_libraries(example-gio-qt-async PRIVATE ${GIO_LDFLAGS} ${GOBJECT_LDFLAGS} Qt5::Core)
+    set(QT_ASYNC_EXAMPLE_TARGET example-gio-qt-async)
+    set_target_properties(example-gio-qt-async PROPERTIES AUTOMOC ON)
+    set(EXAMPLE_TARGETS ${EXAMPLE_TARGETS} example-gio-qt-async)
+else ()
+    message(STATUS "disabling Qt GIO async example")
+endif ()
+
 message(STATUS "example programs: ${EXAMPLE_TARGETS}")
 add_custom_target(examples)
 if (EXAMPLE_TARGETS)
