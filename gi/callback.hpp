@@ -206,6 +206,24 @@ public:
     delete t;
   }
 
+  // (async scope) wrapper may have to take ownership of additional data
+  // (other callback wrapper)
+  template<typename T>
+  void take_data(std::shared_ptr<T> d)
+  {
+    auto cb = std::move(_callback.data_->callable);
+    auto newcb = [d, cb](Args &&...args) {
+      return cb(std::forward<Args>(args)...);
+    };
+    _callback.data_->callable = std::move(newcb);
+  }
+
+  template<typename T>
+  void take_data(T *d)
+  {
+    take_data(std::shared_ptr<T>(d));
+  }
+
 protected:
   ~callback_wrapper()
   {

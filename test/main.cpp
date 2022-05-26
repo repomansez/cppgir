@@ -670,6 +670,7 @@ test_callback()
       x{l};
   x.wrapper(1, 2, &x);
   assert(calls == 1);
+  x.take_data(std::make_shared<int>(0));
 
   auto m = [&](int a, CBoxedExample /*b*/) {
     ++calls;
