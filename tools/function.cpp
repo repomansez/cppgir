@@ -63,6 +63,9 @@ struct FunctionGenerator : public GeneratorBase
   int found_user_data = INDEX_DEFAULT;
   // const method
   bool const_method = false;
+  // typical async method;
+  // has GAsyncReadyCallback param with async scope
+  std::string async_cb_wrapper;
   // indexed by GIR numbering (first non-instance parameter index 0)
   std::map<int, Parameter> paraminfo;
   // param numbers referenced by some other parameter
@@ -258,6 +261,8 @@ public:
 
     logger(Log::LOG, "param_in_callback {} {}", param_no, pname);
     // lots of sanity to check
+    static const std::string SCOPE_ASYNC_DEP("async_dep");
+    const bool async_method = !async_cb_wrapper.empty();
     if (closure < 0)
       throw skip("callback misses closure info");
     auto it = paraminfo.find(closure);
@@ -266,10 +271,21 @@ public:
     auto ctype = it->second.tinfo.ctype;
     if (get_pointer_depth(ctype) != 1)
       throw skip("invalid callback closure parameter type " + ctype);
-    if (scope.empty())
-      throw skip("callback misses scope info");
-    if ((scope == SCOPE_NOTIFIED) != (destroy >= 0))
-      throw skip("callback destroy info mismatch");
+    // if async method, there is at least 1 async scope callback
+    // if call also supports another callback, it could in principle
+    // have any valid scope, but quite likely it has no "sane" scope,
+    // and its user_data parameter is assumed to live within the async scope
+    // so allow for this case in the sanity checks below
+    if (scope.empty()) {
+      if (!async_method)
+        throw skip("callback misses scope info");
+      scope = SCOPE_ASYNC_DEP;
+    }
+    if ((scope == SCOPE_NOTIFIED) != (destroy >= 0)) {
+      if (!async_method)
+        throw skip("callback destroy info mismatch");
+      scope = SCOPE_ASYNC_DEP;
+    }
     if (destroy >= 0) {
       it = paraminfo.find(destroy);
       if (it == paraminfo.end()) {
@@ -310,15 +326,35 @@ public:
                       ":type> {}_sp ({})",
           cbw_pname, cbw_pname, cbw_pname);
       def.pre_call.push_back(s);
-    } else if (scope == SCOPE_NOTIFIED || scope == SCOPE_ASYNC) {
+    } else if (scope == SCOPE_NOTIFIED || scope == SCOPE_ASYNC ||
+               scope == SCOPE_ASYNC_DEP) {
+      // consider async_dep like notified but without a destroy;
+      // ownership of the wrapper (pointer) is made part of the async callback
       auto pscope =
-          scope == SCOPE_NOTIFIED ? "gi::scope_notified" : "gi::scope_async";
+          scope != SCOPE_ASYNC ? "gi::scope_notified" : "gi::scope_async";
       def.pre_call.push_back(
           fmt::format("auto {} = {} ? unwrap (std::move ({}), {}) : nullptr",
               cbw_pname, pname, pname, pscope));
-      if (destroy >= 0)
+      // track wrapper for potential use below
+      // (may have to take ownership of another callback wrapper)
+      // NOTE ctype could have been set to ptype by this time
+      // (ptype = normalized parsed form by this time (see make_ctype)
+      const auto &ctype = pinfo.tinfo.ctype;
+      if (scope == SCOPE_ASYNC &&
+          ctype.find("AsyncReadyCallback") != ctype.npos &&
+          async_cb_wrapper.empty())
+        async_cb_wrapper = cbw_pname;
+      if (destroy >= 0) {
         def.c_call[destroy] =
             fmt::format("{} ? &{}->destroy : nullptr", cbw_pname, cbw_pname);
+      } else {
+        assert(scope != SCOPE_NOTIFIED);
+        if (scope == SCOPE_ASYNC_DEP && !async_cb_wrapper.empty()) {
+          // make async scope callback take ownership of this wrapper callback
+          def.pre_call.push_back(
+              fmt::format("{}->take_data ({})", async_cb_wrapper, cbw_pname));
+        }
+      }
     } else {
       throw skip("invalid callback scope " + scope);
     }
