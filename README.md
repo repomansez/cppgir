@@ -18,6 +18,8 @@ these may be typically be obtained by installing following packages;
 
     libfmt-dev libboost-program-options-dev libboost-dev
 
+If it is required to compile the manual page ronn is required to be installed
+
 The following step will provide an additional dependency as a submodule;
 
     git submodule update --init
