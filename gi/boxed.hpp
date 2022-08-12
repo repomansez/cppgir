@@ -66,7 +66,11 @@ struct CBoxedFuncs
 {
   static CType *copy(const void *data)
   {
+#if GLIB_CHECK_VERSION(2, 68, 0)
+    return (CType *)g_memdup2(data, sizeof(CType));
+#else
     return (CType *)g_memdup(data, sizeof(CType));
+#endif
   }
   static void free(void *data) { g_free(data); }
 };
