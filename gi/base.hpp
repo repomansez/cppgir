@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <string>
 #include <type_traits>
 // required for generated code
 #include <tuple>
