@@ -101,10 +101,13 @@ endif ()
 ## EXAMPLES ##
 
 # generated wrappers' dir
-set (GENERATED_DIR "/tmp/gi")
+set (GENERATED_DIR_DEFAULT "/tmp/gi")
 if (EXAMPLES_EXPECTED)
-    set (GENERATED_DIR "/tmp/gi_expected")
+    set (GENERATED_DIR_DEFAULT "/tmp/gi_expected")
     set (GENERATED_ARGS "--expected")
+endif ()
+if (NOT GENERATED_DIR)
+    set (GENERATED_DIR ${GENERATED_DIR_DEFAULT})
 endif ()
 
 if (GOBJECT_FOUND)
