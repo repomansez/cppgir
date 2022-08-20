@@ -135,7 +135,7 @@ public:
   void collect_param(const pt::ptree::value_type &n, int &param_no)
   {
     Parameter pinfo;
-    pinfo.name = get_name(n.second);
+    pinfo.name = unreserve(get_name(n.second), false);
     pinfo.tinfo = parse_arginfo(n.second);
     check_ctype(pinfo.tinfo);
     // instance parameter not in cpp signature
