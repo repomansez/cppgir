@@ -94,3 +94,19 @@ Gtk:class:Socket
 Gtk:method:gtk_widget_path_iter_add_qclass
 # missing in summary header gtk-a11y.h
 Gtk:class:HeaderBarAccessible
+
+# signal emission method wrappers
+# undocumented; and should not be wrapped either
+# (with some problematic parameter types)
+Soup:method:soup_message_content_sniffed
+Soup:method:soup_message_wrote_chunk
+Soup:method:soup_message_wrote_headers
+Soup:method:soup_message_wrote_body
+Soup:method:soup_message_wrote_informational
+Soup:method:soup_message_got_chunk
+Soup:method:soup_message_got_headers
+Soup:method:soup_message_got_body
+Soup:method:soup_message_got_informational
+Soup:method:soup_message_starting
+Soup:method:soup_message_restarted
+Soup:method:soup_message_finished
