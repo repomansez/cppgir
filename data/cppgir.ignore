@@ -112,3 +112,5 @@ Soup:method:soup_message_restarted
 Soup:method:soup_message_finished
 # deprecated interface since 13 years
 Soup:interface:PasswordManager
+# private
+Soup:function:soup_get_resource
