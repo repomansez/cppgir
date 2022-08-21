@@ -110,3 +110,5 @@ Soup:method:soup_message_got_informational
 Soup:method:soup_message_starting
 Soup:method:soup_message_restarted
 Soup:method:soup_message_finished
+# deprecated interface since 13 years
+Soup:interface:PasswordManager
