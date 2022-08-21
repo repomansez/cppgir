@@ -114,3 +114,7 @@ Soup:method:soup_message_finished
 Soup:interface:PasswordManager
 # private
 Soup:function:soup_get_resource
+# unstable API
+Soup:class:Requester$
+Soup:method:soup_websocket_extension.*
+Soup:enumeration:RequesterError
