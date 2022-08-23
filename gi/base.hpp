@@ -57,7 +57,11 @@ public:
   ~scope_guard() noexcept(false)
   {
 #if GI_CONFIG_EXCEPTIONS
+#if __cplusplus >= 201703L
+    auto pending = std::uncaught_exceptions();
+#else
     auto pending = std::uncaught_exception();
+#endif
     try {
 #endif
       cleanup_();
