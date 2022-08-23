@@ -31,7 +31,11 @@ public:
 
   ~ScopeGuard() noexcept(false)
   {
+#if __cplusplus >= 201703L
+    auto pending = std::uncaught_exceptions();
+#else
     auto pending = std::uncaught_exception();
+#endif
     try {
       cleanup_();
     } catch (...) {
