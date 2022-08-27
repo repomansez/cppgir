@@ -971,6 +971,8 @@ public:
   typedef GICppExampleInterface interface_type;
 
 protected:
+  ~ExampleInterfaceDef() = default;
+
   static void interface_init(gpointer iface, gpointer /*data*/)
   {
     auto itf = (interface_type *)(iface);
@@ -1047,6 +1049,8 @@ public:
   typedef GICppExampleClass class_type;
 
 protected:
+  ~DerivedClassDef() = default;
+
   static void class_init(gpointer g_class, gpointer /*class_data*/)
   {
     GICppExampleClass *klass = (GICppExampleClass *)g_class;

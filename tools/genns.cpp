@@ -577,6 +577,7 @@ private:
     ns_decl.push(GI_NS_INTERNAL);
 
     // class definition
+    // explicitly specify a non-public non-virtual destructor
     auto def_templ = R"|(
 class {0}
 {{
@@ -586,6 +587,7 @@ typedef {1} instance_type;
 typedef {2} {3}_type;
 
 protected:
+{5} ~{0}() = default;
 static {5} void {3}_init (gpointer {3}_struct, gpointer );
 
 {4}
