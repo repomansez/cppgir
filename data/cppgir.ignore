@@ -86,6 +86,10 @@ Gdk:function:synthesize_window_state
 # (due to all sorts of define's)
 xlib:.*
 
+# recent GIR describes way more than it specifies headers
+# also pretty low level, so let's sidestep altogether
+HarfBuzz:.*
+
 # likewise filter out some related GtkX parts
 # (should be in a separate ns btw for good measure)
 Gtk:class:Plug
