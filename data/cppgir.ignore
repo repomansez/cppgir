@@ -94,6 +94,7 @@ Gtk:class:Socket
 Gtk:method:gtk_widget_path_iter_add_qclass
 # missing in summary header gtk-a11y.h
 Gtk:class:HeaderBarAccessible
+Gtk:class:FileChooserWidgetAccessible
 
 # signal emission method wrappers
 # undocumented; and should not be wrapped either
