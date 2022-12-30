@@ -58,8 +58,12 @@ private:
   {
     // some argument wrappers have not assumed full ownership (e.g. plain
     // boxed) so check here that the callee did not hold on to it
+    // looks like (recent) GCC 11 might trigger -Wunused-value on this
+_Pragma("GCC diagnostic push")
+_Pragma("GCC diagnostic ignored \"-Wunused-value\"")
     scope_guard g[] = {make_argument_guard(args)...};
     (void)g;
+_Pragma("GCC diagnostic pop")
     // ref forward; check above can handle moved argument
     // (though will likely pass by value later in call chain)
     return func(std::forward<Args>(args)..., d);
