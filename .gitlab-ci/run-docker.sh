@@ -1,6 +1,6 @@
 set -e
 
-TAG="registry.gitlab.com/mnauw/cppgir:v1"
+TAG="registry.gitlab.com/mnauw/cppgir:jammy"
 
 docker build --build-arg HOST_USER_ID="$UID" --tag "${TAG}" \
     --file "Dockerfile" .
