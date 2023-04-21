@@ -54,7 +54,8 @@ The above (obviously) assumes that suitable `.gir` files are present in
 the usual location, as typically installed by a `-dev` package.  It is
 also assumed the generator has been installed (so "running installed").
 Running the generator uninstalled is also possible, but then the
-environment variable `GI_SRCDIR` must be set to point to the source directory.
+default ignore files in `data` directory have to explicitly specified as well
+(using either option or environment variable as specified in manual).
 
 That's it, all wrapping code is now available in `/tmp/gi` (in a number of
 subdirectories). It only requires a C++11 compiler and library and can be
