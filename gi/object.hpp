@@ -15,6 +15,40 @@ namespace gi
 namespace detail
 {
 // helper
+
+// returns -size if signed numeric, +size if unsigned numeric, otherwise 0
+inline int
+get_number_size_signed(GType type)
+{
+  // note; these are generally lower (absolute) bounds
+  // at least it works in the context where it is used below
+#define GI_HANDLE_TYPE_SWITCH(cpptype, g_type, factor) \
+  case g_type: \
+    return factor * int(sizeof(cpptype));
+  switch (type) {
+    GI_HANDLE_TYPE_SWITCH(gchar, G_TYPE_CHAR, -1)
+    GI_HANDLE_TYPE_SWITCH(guchar, G_TYPE_UCHAR, 1)
+    GI_HANDLE_TYPE_SWITCH(gint, G_TYPE_INT, -1)
+    GI_HANDLE_TYPE_SWITCH(guint, G_TYPE_UINT, 1)
+    GI_HANDLE_TYPE_SWITCH(glong, G_TYPE_LONG, -1)
+    GI_HANDLE_TYPE_SWITCH(gulong, G_TYPE_ULONG, 1)
+    GI_HANDLE_TYPE_SWITCH(gint64, G_TYPE_INT64, -1)
+    GI_HANDLE_TYPE_SWITCH(guint64, G_TYPE_UINT64, 1)
+  }
+#undef GI_HANDLE_TYPE_SWITCH
+  return 0;
+}
+
+// glib type systems treats G_TYPE_INT64 as distinct from the other types
+// in practice, however, quite likely C gint64 == long
+inline bool
+compatible_type(GType expected, GType actual)
+{
+  auto ssa_e = get_number_size_signed(expected);
+  auto ssa_a = get_number_size_signed(actual);
+  return ssa_e == ssa_a;
+}
+
 inline void
 check_signal_type(GType tp, const std::string &name, GType return_type,
     GType *param_types, guint n_params)
@@ -25,7 +59,8 @@ check_signal_type(GType tp, const std::string &name, GType return_type,
     // normalize
     expected &= ~G_SIGNAL_TYPE_STATIC_SCOPE;
     actual &= ~G_SIGNAL_TYPE_STATIC_SCOPE;
-    if (expected == actual || g_type_is_a(expected, actual))
+    if (expected == actual || compatible_type(expected, actual) ||
+        g_type_is_a(expected, actual))
       return;
     auto msg = errmsg;
     msg += desc + " type ";
