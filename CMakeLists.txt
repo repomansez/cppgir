@@ -145,6 +145,7 @@ if (GIO_FOUND)
         target_link_libraries(example-gio-async PRIVATE ${GIO_LDFLAGS} ${GOBJECT_LDFLAGS} ${Boost_LIBRARIES})
         set(GIO_ASYNC_EXAMPLE_TARGET example-gio-async)
     else ()
+        set(GIO_ASYNC_EXAMPLE_TARGET "")
         message(STATUS "disabling Gio async example")
     endif ()
 
