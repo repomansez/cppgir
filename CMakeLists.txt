@@ -25,13 +25,6 @@ option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
 
 ## CONTENT ##
 
-set(EXPECTED_LITE_INCLUDE "expected-lite/include")
-if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}/nonstd/expected.hpp)
-    include_directories(${EXPECTED_LITE_INCLUDE})
-else ()
-    message (FATAL_ERROR "missing submodule expected-lite")
-endif ()
-
 find_package(Boost 1.58 REQUIRED COMPONENTS program_options)
 
 find_path(FORMAT_INCLUDE_DIRS fmt/format.h)
@@ -80,6 +73,15 @@ target_include_directories(gi INTERFACE
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}/override>"
 )
 
+set(EXPECTED_LITE_INCLUDE "expected-lite/include")
+if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}/nonstd/expected.hpp)
+    target_include_directories(gi INTERFACE
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}>"
+    )
+else ()
+    message (FATAL_ERROR "missing submodule expected-lite")
+endif ()
+
 include(FindPkgConfig)
 pkg_check_modules(GOBJECT gobject-2.0)
 pkg_check_modules(GIO gio-2.0 gio-unix-2.0)
@@ -92,7 +94,7 @@ if (BUILD_TESTING AND GOBJECT_FOUND)
     add_executable(gi-test test/main.cpp
         test/test_object.c test/test_object.h test/test_boxed.c test/test_boxed.h)
     target_include_directories(gi-test PRIVATE "gi" "override")
-    target_link_libraries(gi-test ${GOBJECT_LDFLAGS})
+    target_link_libraries(gi-test gi ${GOBJECT_LDFLAGS})
     target_compile_options(gi-test PRIVATE ${GOBJECT_CFLAGS})
 
     add_test(NAME gi-test COMMAND gi-test)
