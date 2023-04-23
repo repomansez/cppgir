@@ -104,6 +104,7 @@ endif ()
 
 # generated wrappers' dir
 set (GENERATED_DIR_DEFAULT "/tmp/gi")
+set (GENERATED_ARGS "")
 if (EXAMPLES_EXPECTED)
     set (GENERATED_DIR_DEFAULT "/tmp/gi_expected")
     set (GENERATED_ARGS "--expected")
@@ -111,6 +112,9 @@ endif ()
 if (NOT GENERATED_DIR)
     set (GENERATED_DIR ${GENERATED_DIR_DEFAULT})
 endif ()
+
+set(EXAMPLE_TARGETS "")
+set(EXAMPLE_NS "")
 
 if (GOBJECT_FOUND)
     add_executable(example-gobject EXCLUDE_FROM_ALL examples/gobject.cpp)
@@ -157,8 +161,8 @@ if (GST_FOUND)
         target_sources(example-gst PRIVATE ${GENSRC})
         set_property(SOURCE ${GENSRC} PROPERTY GENERATED true)
     endforeach ()
-    target_link_libraries(example-gst PRIVATE ${GST_LDFLAGS} ${GST_PB_LDFLAGS})
-    target_compile_options(example-gst PRIVATE ${GST_CFLAGS} ${GST_PB_CFLAGS})
+    target_link_libraries(example-gst PRIVATE ${GST_LDFLAGS})
+    target_compile_options(example-gst PRIVATE ${GST_CFLAGS})
     set_property(TARGET example-gst PROPERTY CXX_STANDARD 14)
 
     message(STATUS "adding Gst example")
