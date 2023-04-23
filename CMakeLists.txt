@@ -20,7 +20,7 @@ if (${CMAKE_C_COMPILER_ID} STREQUAL "Clang")
 endif()
 
 ## OPTIONS ##
-
+option(BUILD_DOC "build documentation" ON)
 option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
 
 ## CONTENT ##
@@ -221,8 +221,9 @@ endforeach ()
 # manpage processor
 find_program(RONN ronn DOC "ronn markdown man page processor")
 if (${RONN} STREQUAL "RONN-NOTFOUND")
-    message(WARNING "ronn manpage processor not found; not building manpage")
-else ()
+    message(STATUS "ronn manpage processor not found; not building manpage")
+elseif (BUILD_DOC)
+    message(STATUS "building manpage")
     add_custom_command(OUTPUT cppgir.1
         COMMAND ${RONN} --roff --pipe ${CMAKE_CURRENT_LIST_DIR}/docs/cppgir.md > cppgir.1
         DEPENDS docs/cppgir.md
