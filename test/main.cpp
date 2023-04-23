@@ -151,7 +151,7 @@ public:
   DECLARE_PROPERTY(flags, CppFlags)
 
   DECLARE_SIGNAL(to_int, int(Derived, Object, bool, const std::string &))
-  DECLARE_SIGNAL(to_string, std::string(Derived, int))
+  DECLARE_SIGNAL(to_string, std::string(Derived, int, gint64))
   DECLARE_SIGNAL(to_void, void(Derived, double, CppEnum, CppFlags))
 };
 
@@ -897,15 +897,16 @@ test_signal()
   assert(r == ret);
 
   // another signal
-  auto l2 = [&](Derived src, int i) -> std::string {
+  auto l2 = [&](Derived src, int i, gint64 ll) -> std::string {
     assert(src == w);
     ++recv;
-    return std::to_string(i);
+    return std::to_string(i + ll);
   };
   w.signal_to_string().connect(l2);
-  auto sr = w.signal_to_string().emit(v_i);
+  gint64 ll = 4;
+  auto sr = w.signal_to_string().emit(v_i, ll);
   assert(recv == 2);
-  assert(std::stoi(sr) == v_i);
+  assert(std::stoi(sr) == v_i + ll);
 
   // and another
   auto l3 = w.signal_to_void().slot(
@@ -945,7 +946,9 @@ test_signal()
   };
 
   // check connect check
-  assert_exc([&]() { w.connect<std::string(Derived, int)>("to_void", l2); });
+  assert_exc([&]() {
+    w.connect<std::string(Derived, int, gint64)>("to_void", l2);
+  });
   // check property value conversion
   assert_exc([&]() { w.set_property<std::string>(NAME_OBJECT, "blah"); });
 }

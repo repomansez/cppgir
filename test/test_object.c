@@ -248,8 +248,8 @@ gi_cpp_example_class_init (GICppExampleClass * klass)
 
   example_signals[EXAMPLE_TO_STRING] =
       g_signal_new ("to-string", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
-      0, NULL, NULL, g_cclosure_marshal_generic, G_TYPE_STRING, 1,
-      G_TYPE_INT);
+      0, NULL, NULL, g_cclosure_marshal_generic, G_TYPE_STRING, 2,
+      G_TYPE_INT, G_TYPE_INT64);
 
   example_signals[EXAMPLE_TO_VOID] =
       g_signal_new ("to-void", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
