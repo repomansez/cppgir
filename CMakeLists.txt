@@ -187,7 +187,6 @@ if (Qt5Core_FOUND AND GIO_FOUND)
     add_executable(example-gio-qt-async EXCLUDE_FROM_ALL examples/gio-qt-async.cpp)
     target_compile_options(example-gio-qt-async PRIVATE ${GIO_CFLAGS} ${GOBJECT_CFLAGS})
     target_link_libraries(example-gio-qt-async PRIVATE ${GIO_LDFLAGS} ${GOBJECT_LDFLAGS} Qt5::Core)
-    set(QT_ASYNC_EXAMPLE_TARGET example-gio-qt-async)
     set_target_properties(example-gio-qt-async PROPERTIES AUTOMOC ON)
 
     message(STATUS "adding Qt GIO async example")
