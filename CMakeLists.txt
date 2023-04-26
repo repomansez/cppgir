@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.5.0 FATAL_ERROR)
-
+if (POLICY CMP0077)
+    cmake_policy(SET CMP0077 NEW)
+endif ()
+if (POLICY CMP0066)
+    cmake_policy(SET CMP0066 NEW)
+endif ()
 project(cppgir VERSION 0.1.0)
 
 include(GNUInstallDirs)
