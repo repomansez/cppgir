@@ -890,6 +890,26 @@ public:
       // always include instance in signature
       auto cpp_decls = cpp_decl;
       cpp_decls.insert(cpp_decls.begin(), qualify(klasstype, TYPE_OBJECT));
+      // the function type specified as gi::signal_proxy template parameter
+      // serves 2 purposes;
+      // + provide a compile-time type check
+      // + select each parameter's corresponding GValue GType
+      //   (according to the association defined in gi/value.hpp)
+      // so we should make sure to pick the proper type, especially for the
+      // latter item, as e.g. gint64 may simply be a long
+      // (which would not map to a G_TYPE_INT64)
+      auto normalize = [](std::string &subject, const std::string &in,
+                           const std::string &sub) {
+        if (subject.find(in) == 0 &&
+            (subject.size() == in.size() || subject[in.size()] == ' ')) {
+          subject.replace(subject.begin(), subject.begin() + in.size(), sub);
+        }
+      };
+      for (auto &decl : cpp_decls) {
+        normalize(decl, "gint64", "long long");
+        normalize(decl, "guint64", "unsigned long long");
+      }
+      // convert signal name to valid identifier
       std::replace(decl_name.begin(), decl_name.end(), '-', '_');
       auto ret = fmt::format("gi::signal_proxy<{}({})>", cpp_ret,
           boost::algorithm::join(cpp_decls, ", "));
