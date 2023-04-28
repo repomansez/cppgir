@@ -31,6 +31,8 @@ GLib:VariantType:string_scan
 GLib:constant:macro__has_attribute.*
 GLib:constant:.*GETTEXT_DOMAIN
 GLib:constant:.*WIN32.*
+# not defined for C++ compiler
+GLib:constant:.*C_STD_VERSION*
 
 # GObject
 GObject:record:Value
