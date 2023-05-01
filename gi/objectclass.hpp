@@ -7,6 +7,7 @@
 #include <memory>
 #include <typeinfo>
 #include <vector>
+#include <algorithm>
 
 namespace gi
 {
@@ -270,6 +271,23 @@ private:
     return custom_type;
   }
 
+  void init(GType parent, const std::string &klassname,
+      const ClassInitNode *node,
+      const repository::GObject::construct_params &params,
+      const properties &props)
+  {
+    GType gtype = register_type(parent, klassname, {class_init, node}, itfs, props);
+    itfs.clear();
+    // create and link object instance
+    GObject *obj = gobject_ = (GObject *)Object::new_(gtype, params);
+    // should still be floating, then we assume ownership
+    // if it is no longer, then it has already been stolen (e.g. GtkWindow),
+    // and we need to add one here
+    if (g_type_is_a(gtype, G_TYPE_INITIALLY_UNOWNED))
+      g_object_ref_sink(gobject_);
+    g_object_set_qdata_full(obj, object_data_quark(), this, destroy_notify);
+  }
+
   static void destroy_notify(gpointer data)
   {
     ObjectClass *impl = (ObjectClass *)data;
@@ -284,16 +302,7 @@ protected:
       const repository::GObject::construct_params &params,
       const properties &props)
   {
-    GType gtype = register_type(parent, klassname, node, itfs, props);
-    itfs.clear();
-    // create and link object instance
-    GObject *obj = gobject_ = (GObject *)Object::new_(gtype, params);
-    // should still be floating, then we assume ownership
-    // if it is no longer, then it has already been stolen (e.g. GtkWindow),
-    // and we need to add one here
-    if (g_type_is_a(gtype, G_TYPE_INITIALLY_UNOWNED))
-      g_object_ref_sink(gobject_);
-    g_object_set_qdata_full(obj, object_data_quark(), this, destroy_notify);
+    init(parent, klassname, &node, params, props);
   }
 
   ~ObjectClass()
@@ -320,9 +329,9 @@ public:
   ObjectClass(const std::type_info &ti,
       const repository::GObject::construct_params &params = {},
       const properties &props = {})
-      : ObjectClass(instance_type::get_type_(), ti.name(),
-            {class_init, nullptr}, params, props)
-  {}
+  {
+    init(instance_type::get_type_(), ti.name(), nullptr, params, props);
+  }
 
   operator Object() { return gi::wrap(gobject_, transfer_none, direction_out); }
 
@@ -558,13 +567,19 @@ class property : protected property_proxy<T>, public PropertyBase
 
   void add_property(ObjectClass *impl, const std::string &name)
   {
+    static std::vector<std::pair<GObjectClass*, std::string>> props;
     auto pspec = this->object_.find_property(name);
     // could have been defined already upon prior object creation
+    auto pair = std::make_pair(impl->gobj_klass(), name);
+    if (std::find(props.begin(), props.end(), pair) == props.end()) {
+      install_property(impl, impl->gobj_klass(), this,
+          this->pspec_, pspec && !this->pspec_ ? name : "");
+      props.push_back(pair);
+    }
     if (pspec) {
       this->pspec_ = pspec;
     } else {
       pspec = this->pspec_;
-      install_property(impl, impl->gobj_klass(), this, pspec);
     }
     // set value to default param value
     Value value;
@@ -575,6 +590,7 @@ class property : protected property_proxy<T>, public PropertyBase
     g_object_unref(this->object_.gobj_());
   }
 
+protected:
   void set_property(const GValue *value) override
   {
     val_ = detail::get_value<T>(value);
