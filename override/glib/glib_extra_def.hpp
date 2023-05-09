@@ -36,7 +36,10 @@ using SourceScopedConnection = detail::scoped_connection<SourceConnection>;
 template<>
 struct declare_gtype_of<GLib::Variant>
 {
-  static GType get_type() { return G_TYPE_VARIANT; }
+  // a get_type() member already exists in base class detail::VariantWrapper
+  // so get_type() should not be specified here
+  // otherwise traits::gtype<GLib::Variant> will have 2 ambiguous options
+
   static GLib::Variant get_value(const GValue *val)
   {
     return wrap(g_value_dup_variant(val), transfer_full);
