@@ -148,6 +148,12 @@ public:
     std::ostringstream oss;
     oss << par;
     oss << (Gst::FlagSet(1, 1) == Gst::FlagSet(2, 1));
+    // silly test code to exercise some operators
+    // Rank override allows for succinct numeric conversion
+    if (+Gst::Rank::PRIMARY_ + 0) {
+      // flags support various typical operations
+      (void)(Gst::PadProbeType::BUFFER_ | Gst::PadProbeType::BUFFER_LIST_);
+    }
   }
 
   void stop()
