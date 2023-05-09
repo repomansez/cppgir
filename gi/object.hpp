@@ -114,7 +114,7 @@ struct Parameter
   detail::Value value;
 };
 
-#ifndef GI_DECLARE_GTYPE_VALUE
+#ifdef GI_OBJECT_NEWV
 GI_DISABLE_DEPRECATED_WARN_BEGIN
 static_assert(sizeof(Parameter) == sizeof(GParameter), "");
 GI_DISABLE_DEPRECATED_WARN_END
@@ -196,7 +196,7 @@ public:
   // transfer full return
   static gpointer new_(GType gtype, const construct_params &params)
   {
-#ifndef GI_DECLARE_GTYPE_VALUE
+#ifdef GI_OBJECT_NEWV
     GI_DISABLE_DEPRECATED_WARN_BEGIN
     auto result =
         g_object_newv(gtype, params.size(), (GParameter *)params.data());

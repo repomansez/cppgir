@@ -172,6 +172,15 @@ example file, which includes all definitions (recursively):
 Note, however, this is only possible if there is exactly 1 top-level namespace,
 as doing this for several namespaces will lead to duplicate definitions.
 
+Some items (functions, types) may be marked as deprecated (in source code).
+while still present in GIR data.  Wrappers will still be generated and
+`pragma` are issued to avoid warnings that might otherwise occur.
+Generic `gi` support tries to avoid using deprecated code.  There is, however,
+one exception regarding the use of `g_object_newv`, which is deprecated
+but may have to be used if support for an older GLib is required.
+This can be arranged by defining `GI_OBJECT_NEWV` (and the deprecation
+warning should also be silenced when dealing with newer version).
+
 If you have specified the `--class` option, then the generated code will
 possibly contain classes that inherit from several classes (representing
 interfaces). Since various interfaces may have overlapping member names, this
