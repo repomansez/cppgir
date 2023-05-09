@@ -113,31 +113,43 @@ public:
   }
 };
 
+// in templates below, Base should be a subclass of BoxedWrapper
+// so we re-use the members it provides, as well as the wrap template
+// to avoid ambiguous reference to the latter
+// (if BoxedWrapper were inherited from again)
+
+// the nullptr_t constructor (indirectly) supports `= nullptr` (assignment)
+
 // basis for registered boxed types
-template<typename CppType, typename CType>
-class GBoxedWrapper
-    : public BoxedWrapper<CType, GBoxedFuncs<CppType, CType>, GBoxed>
+template<typename CppType, typename CType,
+    typename Base = BoxedWrapper<CType, GBoxedFuncs<CppType, CType>, GBoxed>>
+class GBoxedWrapper : public Base
 {
-  typedef BoxedWrapper<CType, GBoxedFuncs<CppType, CType>, GBoxed> super;
+  typedef Base super;
 
 public:
   using super::super;
+
+  GBoxedWrapper(std::nullptr_t = nullptr) {}
 
   // essentially g_boxed_copy that can be overridden by subclass if so
   // provided
   CppType copy()
   {
-    return GBoxedWrapper::template wrap<CppType>(
-        this->gobj_copy_(), true, false);
+    return super::template wrap<CppType>(this->gobj_copy_(), true, false);
   }
 };
 
 // basis for non-registered plain C boxed type
-template<typename CppType, typename CType>
-class CBoxedWrapper
-    : public BoxedWrapper<CType, CBoxedFuncs<CppType, CType>, CBoxed>
+template<typename CppType, typename CType,
+    typename Base = BoxedWrapper<CType, CBoxedFuncs<CppType, CType>, CBoxed>>
+class CBoxedWrapper : public Base
 {
+  typedef Base super;
+
 public:
+  CBoxedWrapper(std::nullptr_t = nullptr) {}
+
   void allocate()
   {
     if (this->data_)
@@ -147,7 +159,7 @@ public:
 
   static CppType new_()
   {
-    return CBoxedWrapper::template wrap<CppType>(g_new0(CType, 1), true, false);
+    return super::template wrap<CppType>(g_new0(CType, 1), true, false);
   }
 };
 

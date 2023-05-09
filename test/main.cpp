@@ -34,6 +34,14 @@ public:
   CBoxedExample(std::nullptr_t = nullptr) : super_type() {}
 };
 
+class CBoxedFinal :
+    public detail::CBoxedWrapper<CBoxedFinal, CBExample, CBoxedExample>
+{
+  typedef detail::CBoxedWrapper<CBoxedFinal, CBExample, CBoxedExample>
+      super_type;
+  using super_type::super_type;
+};
+
 enum class CppEnum { VALUE_0 = ENUM_VALUE_0, VALUE_1 = ENUM_VALUE_1 };
 
 enum class CppFlags { VALUE_0 = FLAG_VALUE_0, VALUE_1 = FLAG_VALUE_1 };
@@ -287,6 +295,10 @@ test_wrap()
     CBoxedExample cbm2(cbm);
     cbm2 = cbm;
     std::swap(cbm2, cbm);
+
+    // compile check
+    CBoxedFinal f = CBoxedFinal::new_();
+    f = nullptr;
   }
 
   { // similarly so gboxed

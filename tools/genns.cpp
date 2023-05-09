@@ -1032,10 +1032,19 @@ public:
     {
       NamespaceGuard nst(out_decl);
       nst.push(ns, false);
+      auto supertype = basedef;
+      if (kind != EL_OBJECT && kind != EL_INTERFACE) {
+        // boxed base templates define a few members with CppType return type
+        // so in the CppTypeBase defined above that is still CppTypeBase
+        // again add the template as subclass but now with final CppType
+        auto tmpl = GI_NS_DETAIL_SCOPED +
+                    (gtype.size() ? "GBoxedWrapper" : "CBoxedWrapper");
+        supertype = fmt::format("{}<{}, {}, {}>", tmpl, name, ctype, basedef);
+      }
       auto fclass = fmt::format("class {0} : public {1}\n"
                                 "{{ typedef {1} super_type; using "
                                 "super_type::super_type; }};\n",
-          name, basedef);
+          name, supertype);
       out_decl << fclass << std::endl;
     }
     // GInitiallyUnowned is typedef'ed to GObject
