@@ -115,7 +115,9 @@ struct Parameter
 };
 
 #ifndef GI_DECLARE_GTYPE_VALUE
+GI_DISABLE_DEPRECATED_WARN_BEGIN
 static_assert(sizeof(Parameter) == sizeof(GParameter), "");
+GI_DISABLE_DEPRECATED_WARN_END
 #endif
 
 inline void
@@ -195,8 +197,10 @@ public:
   static gpointer new_(GType gtype, const construct_params &params)
   {
 #ifndef GI_DECLARE_GTYPE_VALUE
+    GI_DISABLE_DEPRECATED_WARN_BEGIN
     auto result =
         g_object_newv(gtype, params.size(), (GParameter *)params.data());
+    GI_DISABLE_DEPRECATED_WARN_END
 #else
     std::vector<const char *> names;
     std::vector<GValue> values;
