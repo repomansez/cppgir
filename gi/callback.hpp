@@ -171,12 +171,12 @@ public:
     return connection_status_factory(data_);
   }
 
-  R operator()(Args... args)
+  R operator()(Args... args) const
   {
     return data_->callable(std::forward<Args>(args)...);
   }
 
-  explicit operator bool() { return data_ && data_->callable; }
+  explicit operator bool() const { return data_ && data_->callable; }
 
 private:
   // state management by wrapper
