@@ -208,6 +208,7 @@ GI_DECLARE_GTYPE(const char *, G_TYPE_STRING)
 GI_DECLARE_GTYPE(char *, G_TYPE_STRING)
 GI_DECLARE_GTYPE(std::string, G_TYPE_STRING)
 
+#undef GI_DECLARE_GTYPE_VALUE
 #undef GI_DECLARE_GTYPE
 
 } // namespace repository
