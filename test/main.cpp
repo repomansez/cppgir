@@ -1113,10 +1113,33 @@ GI_CLASS_IMPL_END
 
 using DerivedImpl = gi::detail::ObjectImpl<Derived, DerivedClass>;
 
+template<typename T>
+class custom_property : public gi::property<T>
+{
+public:
+  using super = gi::property<T>;
+  using super::super;
+
+  using handler = std::function<void(const T &)>;
+  handler handler_;
+
+  void set_property(const GValue *value) override
+  {
+    super::set_property(value);
+    if (handler_)
+      handler_(this->get_value());
+  }
+};
+
 class UserDerived : public DerivedImpl
 {
 public:
-  UserDerived() : DerivedImpl(typeid(UserDerived)) {}
+  UserDerived()
+      : DerivedImpl(typeid(UserDerived)),
+        prop_int_set(
+            this, "prop_int_set", "prop_int_set", "prop_int_set", 0, 10, 0),
+        prop_bool_override(this, NAME_PRESENT)
+  {}
 
   int vmethod_(int a, int b) override { return a * b; }
 
@@ -1125,6 +1148,9 @@ public:
   int vmethod_(int a) override { return 2 * a; }
 
   int pivmethod(int a) { return ExampleInterface_type::vmethod_(a); }
+
+  custom_property<int> prop_int_set;
+  custom_property<bool> prop_bool_override;
 };
 
 static const int DEFAULT_PROP_INT = 7;
@@ -1175,6 +1201,32 @@ test_impl()
     assert(iface->vmethod((GICppExampleItf *)u.gobj_(), 4) == 8);
     // compilation check
     assert(u.gobj_klass()->vmethod);
+    { // check custom property (on a non-Object derived class)
+      int value = 0;
+      auto &tp = u.prop_int_set;
+      tp.handler_ = [&value](int setv) { value = setv; };
+      auto proxy = tp.get_proxy();
+      //
+      const int NEW_VALUE = 7;
+      proxy.set(NEW_VALUE);
+      assert(value == NEW_VALUE);
+      assert(tp.get_value() == NEW_VALUE);
+      tp.handler_ = nullptr;
+    }
+    { // likewise on overriden property
+      auto &tp = u.prop_bool_override;
+      auto proxy = tp.get_proxy();
+      proxy.set(false);
+      assert(!proxy.get());
+      bool value = false;
+      tp.handler_ = [&value](bool setv) { value = setv; };
+      const bool NEW_VALUE = true;
+      //
+      proxy.set(NEW_VALUE);
+      assert(value == NEW_VALUE);
+      assert(tp.get_value() == NEW_VALUE);
+      tp.handler_ = nullptr;
+    }
   }
 
   {
