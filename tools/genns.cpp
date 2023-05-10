@@ -159,9 +159,11 @@ private:
     }
   }
 
-  void process_element_enum(
-      const pt::ptree &node, std::ostream &out, std::ostream *_out_impl) const
+  void process_element_enum(const pt::ptree::value_type &n, std::ostream &out,
+      std::ostream *_out_impl) const
   {
+    auto &kind = n.first;
+    auto &node = n.second;
     std::ostringstream oss;
     auto name = get_name(node);
     auto ctype = get_attribute(node, AT_CTYPE);
@@ -203,6 +205,9 @@ private:
       }
     }
     oss << "};\n\n";
+    // add operators in case of flag = bitfield
+    if (kind == EL_FLAGS)
+      oss << fmt::format("GI_FLAG_OPERATORS({})\n\n", name);
     nsg.pop();
 
     // declare ctype info
@@ -218,6 +223,16 @@ private:
       oss << fmt::format("template<> struct declare_gtype_of<{}>\n"
                          "{{ static GType get_type() {{ return {}(); }} }};",
                  name, gtype)
+          << std::endl;
+      oss << std::endl;
+    }
+
+    // in case of a flag = bitfield, also mark it as such
+    if (kind == EL_FLAGS) {
+      oss << fmt::format(
+                 "template<> struct is_bitfield<{}> : public std::true_type\n"
+                 "{{}};",
+                 name)
           << std::endl;
       oss << std::endl;
     }
@@ -1169,9 +1184,9 @@ public:
         return;
       auto &el = n.first;
       if (el == EL_ENUM && visit_ok(n)) {
-        process_element_enum(n.second, enums, nullptr);
+        process_element_enum(n, enums, nullptr);
       } else if (el == EL_FLAGS && visit_ok(n)) {
-        process_element_enum(n.second, flags, nullptr);
+        process_element_enum(n, flags, nullptr);
       } else if (el == EL_CONST && visit_ok(n)) {
         process_element_const(n.second, constants);
       }
@@ -1220,7 +1235,7 @@ public:
       } else if (el == EL_FUNCTION && visit_ok(n)) {
         process_element_function(n, functions, functions_impl, "", "", dummy);
       } else if ((el == EL_ENUM || el == EL_FLAGS) && visit_ok(n)) {
-        process_element_enum(n.second, functions, &functions_impl);
+        process_element_enum(n, functions, &functions_impl);
       }
     };
     process_entries(tree_, proc_pass_2);

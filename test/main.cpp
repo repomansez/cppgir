@@ -46,6 +46,8 @@ enum class CppEnum { VALUE_0 = ENUM_VALUE_0, VALUE_1 = ENUM_VALUE_1 };
 
 enum class CppFlags { VALUE_0 = FLAG_VALUE_0, VALUE_1 = FLAG_VALUE_1 };
 
+GI_FLAG_OPERATORS(CppFlags)
+
 namespace gi
 {
 namespace repository
