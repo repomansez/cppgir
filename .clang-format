@@ -27,3 +27,4 @@ IndentCaseLabels: true
 AlwaysBreakTemplateDeclarations: true
 SpaceAfterTemplateKeyword: false
 #SpaceBeforeCpp11BracedList: true
+AlignEscapedNewlines: DontAlign
