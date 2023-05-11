@@ -275,7 +275,8 @@ private:
       const repository::GObject::construct_params &params,
       const properties &props)
   {
-    GType gtype = register_type(parent, klassname, {class_init, node}, itfs, props);
+    GType gtype =
+        register_type(parent, klassname, {class_init, node}, itfs, props);
     itfs.clear();
     // create and link object instance
     GObject *obj = gobject_ = (GObject *)Object::new_(gtype, params);
@@ -429,7 +430,7 @@ private:
     C *this_;
     const member_type m;
   };
-  static R caller(Args &&... args, void *user_data)
+  static R caller(Args &&...args, void *user_data)
   {
     auto d = (caller_data *)user_data;
     return ((d->this_)->*(d->m))(std::forward<Args>(args)...);
@@ -614,7 +615,7 @@ protected:
 public:
   template<typename... Args,
       typename std::enable_if<sizeof...(Args) != 1>::type * = nullptr>
-  property(ObjectClass *impl, Args &&... args)
+  property(ObjectClass *impl, Args &&...args)
       : property_proxy<T>(
             (Object)(*impl), ParamSpec::new_<T>(std::forward<Args>(args)...))
   {
@@ -664,7 +665,7 @@ class property_read : public property<T>
 {
 public:
   template<typename... Args>
-  property_read(ObjectClass *impl, Args &&... args)
+  property_read(ObjectClass *impl, Args &&...args)
       : property<T>(
             impl, std::forward<Args>(args)..., ParamFlags(G_PARAM_READABLE))
   {}
@@ -680,7 +681,7 @@ class property_write : public property<T>
 {
 public:
   template<typename... Args>
-  property_write(ObjectClass *impl, Args &&... args)
+  property_write(ObjectClass *impl, Args &&...args)
       : property<T>(
             impl, std::forward<Args>(args)..., ParamFlags(G_PARAM_WRITABLE))
   {}
@@ -750,7 +751,7 @@ public:
 
 template<typename T, typename... Args>
 ref_ptr<T>
-make_ref(Args &&... args)
+make_ref(Args &&...args)
 {
   return ref_ptr<T>(new T(std::forward<Args>(args)...));
 }

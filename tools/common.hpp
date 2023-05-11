@@ -132,7 +132,7 @@ logger(Log level, const T &m)
 
 template<typename T, typename ARG, typename... ARGS>
 void
-logger(Log level, const T &m, ARG &&arg, ARGS &&... args)
+logger(Log level, const T &m, ARG &&arg, ARGS &&...args)
 {
   logger(level,
       fmt::format(m, std::forward<ARG>(arg), std::forward<ARGS>(args)...));

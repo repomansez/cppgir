@@ -20,13 +20,13 @@ GType gi_cpp_flags_get_type(void);
 GType gi_cpp_example_get_type();
 
 #define GI_CPP_TYPE_EXAMPLE (gi_cpp_example_get_type())
-#define GI_CPP_EXAMPLE(obj)                                                    \
+#define GI_CPP_EXAMPLE(obj) \
   (G_TYPE_CHECK_INSTANCE_CAST((obj), GI_CPP_TYPE_EXAMPLE, GICppExample))
-#define GI_CPP_EXAMPLE_CLASS(klass)                                            \
+#define GI_CPP_EXAMPLE_CLASS(klass) \
   (G_TYPE_CHECK_CLASS_CAST((klass), GI_CPP_TYPE_EXAMPLE, GICppExampleClass))
-#define GI_IS_CPP_EXAMPLE(obj)                                                 \
+#define GI_IS_CPP_EXAMPLE(obj) \
   (G_TYPE_CHECK_INSTANCE_TYPE((obj), GI_CPP_TYPE_EXAMPLE))
-#define GI_IS_CPP_EXAMPLE_CLASS(klass)                                         \
+#define GI_IS_CPP_EXAMPLE_CLASS(klass) \
   (G_TYPE_CHECK_CLASS_TYPE((klass), GI_CPP_TYPE_EXAMPLE))
 
 typedef struct _GICppExample GICppExample;

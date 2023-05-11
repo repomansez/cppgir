@@ -10,8 +10,8 @@
 // typically clang might warn but gcc might complain about pragma clang ...
 #ifdef GI_CLASS_IMPL_PRAGMA
 #ifndef GI_CLASS_IMPL_BEGIN
-#define GI_CLASS_IMPL_BEGIN                                                    \
-  _Pragma("GCC diagnostic push")                                               \
+#define GI_CLASS_IMPL_BEGIN \
+  _Pragma("GCC diagnostic push") \
       _Pragma("GCC diagnostic ignored \"-Woverloaded-virtual\"")
 #endif
 

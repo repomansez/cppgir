@@ -34,13 +34,13 @@ using ParamFlags = repository::GObject::ParamFlags;
 template<typename T>
 struct param_spec_constructor;
 
-#define GI_DECLARE_PARAM_SPEC(cpptype, suffix)                                 \
-  template<>                                                                   \
-  struct param_spec_constructor<cpptype>                                       \
-  {                                                                            \
-    typedef std::true_type range_type;                                         \
-    static const constexpr decltype(&g_param_spec_##suffix) new_ =             \
-        g_param_spec_##suffix;                                                 \
+#define GI_DECLARE_PARAM_SPEC(cpptype, suffix) \
+  template<> \
+  struct param_spec_constructor<cpptype> \
+  { \
+    typedef std::true_type range_type; \
+    static const constexpr decltype(&g_param_spec_##suffix) new_ = \
+        g_param_spec_##suffix; \
   };
 
 GI_DECLARE_PARAM_SPEC(char, char)
@@ -189,7 +189,7 @@ public:
   ParamSpec(std::nullptr_t = nullptr) {}
 
   template<typename T, typename... Args>
-  static ParamSpec new_(Args &&... args)
+  static ParamSpec new_(Args &&...args)
   {
     return static_cast<ParamSpec &&>(
         super(detail::ParamSpecFactory<T>::new_(std::forward<Args>(args)...)));

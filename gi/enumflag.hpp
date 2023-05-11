@@ -167,7 +167,8 @@ operator|(FlagType lhs, FlagType rhs)
 template<typename FlagType,
     typename std::enable_if<traits::is_bitfield<FlagType>::value>::type * =
         nullptr>
-inline FlagType operator&(FlagType lhs, FlagType rhs)
+inline FlagType
+operator&(FlagType lhs, FlagType rhs)
 {
   return static_cast<FlagType>(
       static_cast<unsigned>(lhs) & static_cast<unsigned>(rhs));

@@ -54,11 +54,12 @@ struct transform_caller<R(Args...), RetTransfer, Transfers...>
   typedef R (*caller_type)(Args &&..., void *d);
 
 private:
-  static R do_call(Args &&... args, caller_type func, void *d)
+  static R do_call(Args &&...args, caller_type func, void *d)
   {
     // some argument wrappers have not assumed full ownership (e.g. plain
     // boxed) so check here that the callee did not hold on to it
     // looks like (recent) GCC 11 might trigger -Wunused-value on this
+    // clang-format off
 _Pragma("GCC diagnostic push")
 _Pragma("GCC diagnostic ignored \"-Wunused-value\"")
     scope_guard g[] = {make_argument_guard(args)...};
@@ -67,6 +68,7 @@ _Pragma("GCC diagnostic pop")
     // ref forward; check above can handle moved argument
     // (though will likely pass by value later in call chain)
     return func(std::forward<Args>(args)..., d);
+    // clang-format on
   }
 
   template<typename T,
@@ -258,7 +260,7 @@ struct transform_callback_wrapper<R(Args...)>
     {}
 
   private:
-    static R caller(Args &&... args, void *d)
+    static R caller(Args &&...args, void *d)
     {
       auto this_ = (self_type *)d;
       return this_->_callback(std::forward<Args>(args)...);

@@ -49,9 +49,8 @@ struct gtype<T, typename if_valid_type<decltype(T::get_type_())>::type>
 
 // otherwise externally declared
 template<typename T>
-struct gtype<T, typename if_valid_type<decltype(
-                    repository::declare_gtype_of<T>::get_type())>::type>
-    : public std::true_type
+struct gtype<T, typename if_valid_type<decltype(repository::declare_gtype_of<
+                    T>::get_type())>::type> : public std::true_type
 {
   static constexpr GType (
       *get_type)() = repository::declare_gtype_of<T>::get_type;
@@ -167,26 +166,26 @@ struct declare_gtype_of<void>
   static GType get_type() { return G_TYPE_NONE; }
 };
 
-#define GI_DECLARE_GTYPE(cpptype, g_type)                                      \
-  template<>                                                                   \
-  struct declare_gtype_of<cpptype>                                             \
-  {                                                                            \
-    static constexpr GType get_type() { return g_type; }                       \
+#define GI_DECLARE_GTYPE(cpptype, g_type) \
+  template<> \
+  struct declare_gtype_of<cpptype> \
+  { \
+    static constexpr GType get_type() { return g_type; } \
   };
 
-#define GI_DECLARE_GTYPE_VALUE(cpptype, g_type, value_suffix)                  \
-  template<>                                                                   \
-  struct declare_gtype_of<cpptype>                                             \
-  {                                                                            \
-    static constexpr GType get_type() { return g_type; }                       \
-    static void set_value(GValue *val, cpptype v)                              \
-    {                                                                          \
-      g_value_set_##value_suffix(val, v);                                      \
-    }                                                                          \
-    static cpptype get_value(const GValue *val)                                \
-    {                                                                          \
-      return g_value_get_##value_suffix(val);                                  \
-    }                                                                          \
+#define GI_DECLARE_GTYPE_VALUE(cpptype, g_type, value_suffix) \
+  template<> \
+  struct declare_gtype_of<cpptype> \
+  { \
+    static constexpr GType get_type() { return g_type; } \
+    static void set_value(GValue *val, cpptype v) \
+    { \
+      g_value_set_##value_suffix(val, v); \
+    } \
+    static cpptype get_value(const GValue *val) \
+    { \
+      return g_value_get_##value_suffix(val); \
+    } \
   };
 
 // declare non-cv qualified type

@@ -37,9 +37,9 @@ inline std::logic_error
 unknown_property_error(GType tp, const gchar *property)
 {
   auto n = g_type_name(tp);
-  auto msg =
-      std::string("object of type ") + detail::make_string(n) +
-      " does not have property \'" + detail::make_string(property) + "\'";
+  auto msg = std::string("object of type ") + detail::make_string(n) +
+             " does not have property \'" + detail::make_string(property) +
+             "\'";
   return std::invalid_argument(msg);
 }
 

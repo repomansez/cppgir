@@ -34,8 +34,8 @@ public:
   CBoxedExample(std::nullptr_t = nullptr) : super_type() {}
 };
 
-class CBoxedFinal :
-    public detail::CBoxedWrapper<CBoxedFinal, CBExample, CBoxedExample>
+class CBoxedFinal
+    : public detail::CBoxedWrapper<CBoxedFinal, CBExample, CBoxedExample>
 {
   typedef detail::CBoxedWrapper<CBoxedFinal, CBExample, CBoxedExample>
       super_type;
@@ -112,16 +112,16 @@ struct is_bitfield<CppFlags> : public std::true_type
 
 } // namespace gi
 
-#define DECLARE_PROPERTY(pname, ptype)                                         \
-  property_proxy<ptype> property_##pname()                                     \
-  {                                                                            \
-    return property_proxy<ptype>(*this, #pname);                               \
-  }                                                                            \
-  const property_proxy<ptype> property_##pname() const                         \
-  {                                                                            \
-    return property_proxy<ptype>(*this, #pname);                               \
+#define DECLARE_PROPERTY(pname, ptype) \
+  property_proxy<ptype> property_##pname() \
+  { \
+    return property_proxy<ptype>(*this, #pname); \
+  } \
+  const property_proxy<ptype> property_##pname() const \
+  { \
+    return property_proxy<ptype>(*this, #pname); \
   }
-#define DECLARE_SIGNAL(name, sig)                                              \
+#define DECLARE_SIGNAL(name, sig) \
   signal_proxy<sig> signal_##name() { return signal_proxy<sig>(*this, #name); }
 
 // simulate override construction
@@ -960,9 +960,8 @@ test_signal()
   };
 
   // check connect check
-  assert_exc([&]() {
-    w.connect<std::string(Derived, int, gint64)>("to_void", l2);
-  });
+  assert_exc(
+      [&]() { w.connect<std::string(Derived, int, gint64)>("to_void", l2); });
   // check property value conversion
   assert_exc([&]() { w.set_property<std::string>(NAME_OBJECT, "blah"); });
 }

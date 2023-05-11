@@ -128,7 +128,7 @@ fill_parameters(Parameter *)
 
 template<typename Arg, typename... Args>
 inline void
-fill_parameters(Parameter *param, const char *name, Arg &&arg, Args &&... args)
+fill_parameters(Parameter *param, const char *name, Arg &&arg, Args &&...args)
 {
   param->name = name;
   param->value.init<typename std::remove_reference<Arg>::type>();
@@ -158,7 +158,7 @@ typedef std::vector<detail::Parameter> construct_params;
 
 template<typename... Args>
 construct_params
-make_construct_params(Args &&... args)
+make_construct_params(Args &&...args)
 {
   const int nparams = sizeof...(Args) / 2;
   construct_params parameters;
@@ -225,7 +225,7 @@ public:
 
   // type-based generic object creation
   template<typename TYPE, typename... Args>
-  static TYPE new_(Args &&... args)
+  static TYPE new_(Args &&...args)
   {
     auto parameters = make_construct_params(std::forward<Args>(args)...);
     typename TYPE::BaseObjectType *result =
@@ -393,7 +393,7 @@ public:
   void disconnect(gulong id) { g_signal_handler_disconnect(gobj_(), id); }
 
   template<typename R, typename... Args>
-  R emit(const std::string &signal, Args &&... args)
+  R emit(const std::string &signal, Args &&...args)
   {
     guint id;
     GQuark detail;
