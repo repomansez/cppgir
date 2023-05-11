@@ -7,7 +7,6 @@
 #include <memory>
 #include <typeinfo>
 #include <vector>
-#include <algorithm>
 
 namespace gi
 {
@@ -506,6 +505,13 @@ class PropertyBase
     }
   }
 
+protected:
+  static GQuark get_prop_quark(const char *name)
+  {
+    auto str = std::string("GI__") + name;
+    return g_quark_from_string(str.c_str());
+  }
+
 public:
   static void install_property(ObjectClass *impl, GObjectClass *klass,
       self_type *self, ParamSpec pspec, const std::string &name = "")
@@ -534,6 +540,14 @@ public:
     auto offset = ((char *)self - (char *)impl);
     auto quark = get_instance_quark(prop_id);
     g_param_spec_set_qdata(gpspec, quark, GINT_TO_POINTER(offset));
+
+    // mark property installed on this klass/type (by whatever code path)
+    // sadly, in case of overridden properties,
+    // glib does not expose sufficient info on whether it is already further up
+    // or the override that we may be trying to add to this/our class
+    // so, setup some parallel tracking using qdata
+    auto gtype = G_OBJECT_CLASS_TYPE(klass);
+    g_type_set_qdata(gtype, get_prop_quark(gpspec->name), GINT_TO_POINTER(1));
   }
 
   virtual ~PropertyBase() {}
@@ -567,19 +581,18 @@ class property : protected property_proxy<T>, public PropertyBase
 
   void add_property(ObjectClass *impl, const std::string &name)
   {
-    static std::vector<std::pair<GObjectClass*, std::string>> props;
     auto pspec = this->object_.find_property(name);
     // could have been defined already upon prior object creation
-    auto pair = std::make_pair(impl->gobj_klass(), name);
-    if (std::find(props.begin(), props.end(), pair) == props.end()) {
-      install_property(impl, impl->gobj_klass(), this,
-          this->pspec_, pspec && !this->pspec_ ? name : "");
-      props.push_back(pair);
-    }
     if (pspec) {
       this->pspec_ = pspec;
+      // could be defined by a superclass
+      // or already added to this class by prior instance
+      auto gtype = G_OBJECT_CLASS_TYPE(impl->gobj_klass());
+      if (!g_type_get_qdata(gtype, get_prop_quark(name.c_str())))
+        install_property(impl, impl->gobj_klass(), this, nullptr, name);
     } else {
       pspec = this->pspec_;
+      install_property(impl, impl->gobj_klass(), this, pspec);
     }
     // set value to default param value
     Value value;
