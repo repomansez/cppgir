@@ -485,7 +485,8 @@ class PropertyBase
 
   static GQuark get_instance_quark(guint prop_id)
   {
-    auto str = std::to_string((unsigned long)(&class_init)) + '_' +
+    auto str = std::string("GI__") +
+               std::to_string((unsigned long)(&class_init)) + '_' +
                std::to_string(prop_id);
     return g_quark_from_string(str.c_str());
   }
