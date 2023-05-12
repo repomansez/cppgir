@@ -1181,6 +1181,38 @@ public:
       // init defaultable status to start
       // trailing GError prevents default
       bool defaultable = options.except != opt_except::GERROR;
+
+      // in case of callback;
+      // check if some parameter is specified as closure (aka userdata)
+      // as it may sadly be missing
+      bool has_closure = false;
+      if (kind == EL_CALLBACK) {
+        for (auto it = paraminfo.rbegin(); it != paraminfo.rend(); ++it) {
+          auto &&e = *it;
+          if (e.second.closure >= 0) {
+            has_closure = true;
+            break;
+          }
+        }
+      }
+
+      auto ends_with = [](std::string const &value, std::string const &ending) {
+        if (ending.size() > value.size())
+          return false;
+        return std::equal(ending.rbegin(), ending.rend(), value.rbegin());
+      };
+
+      // if userdata/closure not specified for a closure,
+      // accept last parameter as userdata based on name
+      if (kind == EL_CALLBACK && !has_closure && paraminfo.size()) {
+        auto &e = *paraminfo.rbegin();
+        if (e.second.name == "data" || ends_with(e.second.name, "_data")) {
+          e.second.closure = e.first;
+          logger(Log::DEBUG, "{}; guessed userdata parameter {}", func.c_id,
+              e.second.name);
+        }
+      }
+
       for (auto it = paraminfo.rbegin(); it != paraminfo.rend(); ++it) {
         auto &&e = *it;
         try {
