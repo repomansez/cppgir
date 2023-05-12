@@ -437,6 +437,9 @@ public:
         auto it = len >= 0 ? paraminfo.find(len) : paraminfo.end();
         if (it == paraminfo.end())
           throw skip("array has invalid length parameter");
+        // NOTE a pointer/size representation is used here on cpp side
+        // while that may be less natural than a particular container
+        // it avoids forcing the caller to use a specific container/view
         cpp_decl = fmt::format("{} * {}", tinfo.first.cpptype, pname);
         exp_data = pname;
         auto &linfo = it->second;
