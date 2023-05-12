@@ -105,9 +105,11 @@ struct ListIterator : private noncopyable,
   T *it_;
   // negative if zero-terminated
   int size_;
+  // alloc'ed capacity
+  int alloc_;
 
   ListIterator(T *_l, bool _own, int _size = 0)
-      : super_type(_l, _own), it_(_l), size_(_size)
+      : super_type(_l, _own), it_(_l), size_(_size), alloc_(0)
   {}
 
   explicit operator bool()
@@ -119,15 +121,19 @@ struct ListIterator : private noncopyable,
 
   void push(value_type p)
   {
+    // should not push on data that was not alloc'ed here
+    // (i.e. either bool() and next() are used, either push())
+    assert(!this->p_ || alloc_);
     // old-fashioned way
-    if ((it_ - this->p_) == size_) {
-      auto nsize = 2 * (size_ + 1);
-      this->p_ = (T *)g_realloc_n(this->p_, nsize, sizeof(T));
+    if ((it_ - this->p_) == alloc_) {
+      auto nalloc = 2 * (alloc_ + 1);
+      this->p_ = (T *)g_realloc_n(this->p_, nalloc, sizeof(T));
       it_ = this->p_ + size_;
-      size_ = nsize;
+      alloc_ = nalloc;
     }
     *it_ = p;
     ++it_;
+    size_ = it_ - this->p_;
   }
 
   T *data(bool steal = false) const { return this->gobj_(steal); }
