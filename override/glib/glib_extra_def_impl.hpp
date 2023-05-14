@@ -22,13 +22,17 @@ idle_add_once(std::function<void()> function) noexcept
 guint
 timeout_add_seconds(guint interval, GLib::SourceFunc function) noexcept
 {
+  // clang-format off
   return timeout_add_seconds(GLib::PRIORITY_DEFAULT_, interval, function);
+  // clang-format on
 }
 
 guint
 timeout_add(guint interval, GLib::SourceFunc function) noexcept
 {
+  // clang-format off
   return timeout_add(GLib::PRIORITY_DEFAULT_, interval, function);
+  // clang-format on
 }
 
 guint
