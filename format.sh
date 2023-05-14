@@ -1,9 +1,11 @@
 #!/bin/bash
 echo -n "Running dos2unix     "
-find . -name "*\.h" -o -name "*\.?pp"|xargs -I {} sh -c "dos2unix '{}' 2>/dev/null; echo -n '.'"
+git ls-files | grep '\.cpp$\|\.h$\|\.hpp$' | \
+  xargs -I {} sh -c "dos2unix '{}' 2>/dev/null; echo -n '.'"
 echo
 echo -n "Running clang-format "
-find . -name "*\.h" -o -name "*\.?pp"|xargs -I {} sh -c "clang-format -i {}; echo -n '.'"
+git ls-files | grep '\.cpp$\|\.h$\|\.hpp$' | \
+  xargs -I {} sh -c "clang-format -i {}; echo -n '.'"
 echo
 
 
