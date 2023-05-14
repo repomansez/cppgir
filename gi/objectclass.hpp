@@ -105,9 +105,11 @@ protected:
         gi::transfer_full, gi::direction_out);
   }
 
-  operator instance_type_t()
+  instance_type_t interface_()
   {
-    return interface_(gi::interface_tag<instance_type_t>());
+    return gi::wrap(
+        (typename instance_type_t::BaseObjectType *)g_object_ref(gobject_),
+        gi::transfer_full, gi::direction_out);
   }
 };
 
@@ -389,8 +391,21 @@ public:
 
   // repeat to disambiguate
   typedef typename ClassDef::instance_type instance_type;
+
+  // access to regular object side
+  instance_type_t object_()
+  {
+    return gi::wrap((typename instance_type_t::BaseObjectType *)g_object_ref(
+                        this->gobject_),
+        gi::transfer_full, gi::direction_out);
+  }
 };
 
+// NOTE as the impl and regular object side are both inherited here,
+// ambiguity might not only result from inheriting multiple interfaces,
+// but also between either of these sides
+// as such, no operator cast is added on the impl side
+// instead, use the object_() member to pass to/through regular side
 template<typename ObjectT, typename ClassT>
 class ObjectImpl : public ObjectT, public ClassT
 {
