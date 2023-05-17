@@ -524,6 +524,12 @@ test_wrap()
       const int len = g_strv_length(sl.data());
       assert(len == 2);
 
+      const std::vector<std::string> cl1{"el1", "el2"};
+      auto cslw = detail::make_list_unwrap_range(cl1.data(), cl1.size(), true);
+      auto csl = unwrap(cslw, transfer_none, direction_in);
+      const int clen = g_strv_length(csl.data());
+      assert(clen == 2);
+
       std::vector<int> l2{5, 7};
       auto saw = detail::make_list_unwrap_range(l2.data(), l2.size(), false);
       auto sa = unwrap(saw, transfer_full, direction_in);

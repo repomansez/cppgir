@@ -329,6 +329,14 @@ list_unwrap_range<typename traits::ctype<T>::type,
   return {l, l + size, zeroterminated};
 }
 
+template<typename T>
+list_unwrap_range<typename traits::ctype<T>::type,
+    T *> inline make_list_unwrap_range(const T *l, int size,
+    bool zeroterminated)
+{
+  return {(T *)l, (T *)l + size, zeroterminated};
+}
+
 // helper trait
 template<typename T, typename Enable = void>
 struct is_plain_array_range : public std::false_type
