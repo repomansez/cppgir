@@ -440,7 +440,9 @@ public:
         // NOTE a pointer/size representation is used here on cpp side
         // while that may be less natural than a particular container
         // it avoids forcing the caller to use a specific container/view
-        cpp_decl = fmt::format("{} * {}", tinfo.first.cpptype, pname);
+        // this is an input parameter, so add const
+        // (as what will be passed is likely const)
+        cpp_decl = fmt::format("const {} * {}", tinfo.first.cpptype, pname);
         exp_data = pname;
         auto &linfo = it->second;
         exp_size = linfo.name;
