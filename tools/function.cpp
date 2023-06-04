@@ -705,10 +705,13 @@ public:
     if (as_param) {
       optional = pinfo.optional;
       auto pass = pinfo.optional ? " * " : " & ";
-      auto defaultv = pinfo.optional && defaultable ? " = nullptr" : "";
-      def.cpp_decl[param_no] = paramtype + pass + pname + defaultv;
-      defaultable = defaultv[0] != 0;
+      // no (nullptr) default for pointer output
+      // as that leads to call ambiguity with the output tuple variant
+      // if no argument given in call
+      def.cpp_decl[param_no] = paramtype + pass + pname;
+      defaultable = false;
     } else {
+      // FIXME ?? could consider defaultable in this case ??
       defaultable = false;
     }
 
