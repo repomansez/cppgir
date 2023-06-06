@@ -49,10 +49,8 @@ else ()
 endif ()
 set(GI_IGNORE_FILE_INSTALL_DIR ${CMAKE_INSTALL_FULL_DATADIR}/${PROJECT_NAME})
 
-# arrange to search in usual suspect places, though overridable
-if (NOT GI_DEFAULT_GIRPATH)
-    set(GI_DEFAULT_GIRPATH "/usr/${CMAKE_INSTALL_DATADIR}/gir-1.0:/usr/local/${CMAKE_INSTALL_DATADIR}/gir-1.0")
-endif ()
+# add fixed fallback search places
+set(GI_DEFAULT_GIRPATH "/usr/${CMAKE_INSTALL_DATADIR}:/usr/local/${CMAKE_INSTALL_DATADIR}")
 
 add_executable(cppgir tools/cppgir.cpp
     tools/genbase.cpp tools/genbase.hpp

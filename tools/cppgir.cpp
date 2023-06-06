@@ -226,10 +226,25 @@ main(int argc, char *argv[])
   for (auto &&v : {gir_path, gir_path_op})
     addsplit(girdirs, v);
 
-    // system default
+  // system default
+  {
+    // gobject-introspection uses XDG_DATA_DIRS
+    auto xdg_data_dirs = wrap(getenv("XDG_DATA_DIRS"));
+    std::vector<std::string> default_gir_dirs;
+    addsplit(default_gir_dirs, xdg_data_dirs);
 #ifdef DEFAULT_GIRPATH
-  addsplit(girdirs, GI_STRINGIFY(DEFAULT_GIRPATH));
+    // optional fallback
+    if (default_gir_dirs.empty())
+      addsplit(default_gir_dirs, GI_STRINGIFY(DEFAULT_GIRPATH));
 #endif
+    for (auto &d : default_gir_dirs) {
+      const char PATH_SEP = '/';
+      if (d.back() != PATH_SEP)
+        d += PATH_SEP;
+      d += "gir-1.0";
+      girdirs.push_back(std::move(d));
+    }
+  }
 
   for (auto &&d : girdirs)
     logger(Log::DEBUG, "extending GIR path " + d);
