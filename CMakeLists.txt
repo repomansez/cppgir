@@ -26,6 +26,7 @@ endif()
 
 ## OPTIONS ##
 option(BUILD_DOC "build documentation" ON)
+option(BUILD_EXAMPLES "build examples" ON)
 option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
 
 ## CONTENT ##
@@ -85,11 +86,15 @@ else ()
     message (FATAL_ERROR "missing submodule expected-lite")
 endif ()
 
-include(FindPkgConfig)
-pkg_check_modules(GOBJECT gobject-2.0)
-pkg_check_modules(GIO gio-2.0 gio-unix-2.0)
-pkg_check_modules(GST gstreamer-1.0)
-pkg_check_modules(GTK gtk+-3.0)
+if (BUILD_EXAMPLES OR BUILD_TESTING)
+    include(FindPkgConfig)
+    pkg_check_modules(GOBJECT gobject-2.0)
+endif ()
+if (BUILD_EXAMPLES)
+    pkg_check_modules(GIO gio-2.0 gio-unix-2.0)
+    pkg_check_modules(GST gstreamer-1.0)
+    pkg_check_modules(GTK gtk+-3.0)
+endif ()
 
 ## TEST ##
 
@@ -185,7 +190,9 @@ if (GTK_FOUND)
 endif ()
 
 # optional Qt example
-find_package(Qt5Core 5.9)
+if (BUILD_EXAMPLES)
+    find_package(Qt5Core 5.9)
+endif ()
 if (Qt5Core_FOUND AND GIO_FOUND)
     set(CMAKE_INCLUDE_CURRENT_DIR ON)
     add_executable(example-gio-qt-async EXCLUDE_FROM_ALL examples/gio-qt-async.cpp)
@@ -204,6 +211,12 @@ add_custom_command(OUTPUT ${GENERATED_DIR}
         ${GENERATED_ARGS} --output ${GENERATED_DIR} ${EXAMPLE_NS}
     COMMAND cmake -E touch_nocreate ${GENERATED_DIR}
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR})
+
+# example might have been added if dependencies found
+# make sure to disable as needed
+if (NOT BUILD_EXAMPLES)
+    set(EXAMPLE_TARGETS "")
+endif ()
 
 message(STATUS "example programs: ${EXAMPLE_TARGETS}")
 add_custom_target(examples)
