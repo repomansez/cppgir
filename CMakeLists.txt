@@ -28,6 +28,7 @@ endif()
 option(BUILD_DOC "build documentation" ON)
 option(BUILD_EXAMPLES "build examples" ON)
 option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
+option(INTERNAL_EXPECTED "use internal expected-lite" ON)
 
 ## CONTENT ##
 
@@ -77,13 +78,18 @@ target_include_directories(gi INTERFACE
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}/override>"
 )
 
-set(EXPECTED_LITE_INCLUDE "expected-lite/include")
-if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}/nonstd/expected.hpp)
-    target_include_directories(gi INTERFACE
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}>"
-    )
+if (INTERNAL_EXPECTED)
+    set(EXPECTED_LITE_INCLUDE "expected-lite/include")
+    if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}/nonstd/expected.hpp)
+        target_include_directories(gi INTERFACE
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/${EXPECTED_LITE_INCLUDE}>"
+        )
+    else ()
+        message (FATAL_ERROR "missing submodule expected-lite")
+    endif ()
 else ()
-    message (FATAL_ERROR "missing submodule expected-lite")
+    find_package(expected-lite REQUIRED)
+    target_link_libraries(gi INTERFACE nonstd::expected-lite)
 endif ()
 
 if (BUILD_EXAMPLES OR BUILD_TESTING)
@@ -254,8 +260,10 @@ install(TARGETS cppgir
 # headers
 install(DIRECTORY gi override
     DESTINATION ${CMAKE_INSTALL_FULL_INCLUDEDIR}/${PROJECT_NAME})
-install(DIRECTORY ${EXPECTED_LITE_INCLUDE}/nonstd
-    DESTINATION ${CMAKE_INSTALL_FULL_INCLUDEDIR}/${PROJECT_NAME}/gi)
+if (INTERNAL_EXPECTED)
+    install(DIRECTORY ${EXPECTED_LITE_INCLUDE}/nonstd
+        DESTINATION ${CMAKE_INSTALL_FULL_INCLUDEDIR}/${PROJECT_NAME}/gi)
+endif ()
 
 # doc
 install(FILES README.md docs/cppgir.md
@@ -284,6 +292,11 @@ set(CONFIG_PACKAGE_LOCATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME})
 set(CONFIG_VERSION_NAME ${PROJECT_NAME}-config-version.cmake)
 set(CONFIG_TARGETS_NAME ${PROJECT_NAME}-targets.cmake)
 set(CONFIG_NAME ${PROJECT_NAME}-config.cmake)
+if (INTERNAL_EXPECTED)
+    set(CONFIG_NAME_IN ${CONFIG_NAME})
+else ()
+    set(CONFIG_NAME_IN ${PROJECT_NAME}-config-deps.cmake)
+endif ()
 set(TARGETS_EXPORT_NAME CppGirTargets)
 
 install(TARGETS gi EXPORT "${TARGETS_EXPORT_NAME}")
@@ -296,8 +309,12 @@ write_basic_package_version_file(
     ARCH_INDEPENDENT
 )
 
-install(FILES cmake/${CONFIG_NAME}
+install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/cmake/${CONFIG_VERSION_NAME}"
+    DESTINATION ${CONFIG_PACKAGE_LOCATION}
+)
+
+install(FILES cmake/${CONFIG_NAME_IN} RENAME ${CONFIG_NAME}
     DESTINATION ${CONFIG_PACKAGE_LOCATION}
 )
 
