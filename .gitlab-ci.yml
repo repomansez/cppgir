@@ -7,8 +7,8 @@ stages:
 default:
   image: registry.gitlab.com/mnauw/cppgir:jammy
 
-ubuntu-bionic-gcc:
-  image: registry.gitlab.com/mnauw/cppgir:v1
+ubuntu-focal-gcc:
+  image: registry.gitlab.com/mnauw/cppgir:focal
   stage: build
   script:
     - mkdir build-gcc
@@ -19,13 +19,13 @@ ubuntu-bionic-gcc:
   except:
     - tags
 
-ubuntu-bionic-clang:
-  image: registry.gitlab.com/mnauw/cppgir:v1
+ubuntu-focal-clang:
+  image: registry.gitlab.com/mnauw/cppgir:focal
   stage: build
   script:
     - mkdir build-clang
     - cd build-clang
-    - CC=clang CXX=clang++ cmake ..
+    - CC=clang-11 CXX=clang++-11 cmake ..
     - make
     - make examples
   except:
