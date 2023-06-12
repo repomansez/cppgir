@@ -96,6 +96,9 @@ operator<<(std::ostream &out, const StepRange<T> &v)
 using PadProbeConnection = detail::connection<internal::PadProbeConnection>;
 using PadProbeScopedConnection = detail::scoped_connection<PadProbeConnection>;
 
+// make Rank a more convenient numeric
+GI_ENUM_NUMERIC(Rank)
+
 // iterator helper
 template<typename T>
 class IteratorAdapter
