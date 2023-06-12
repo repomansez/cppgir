@@ -5,6 +5,8 @@
 #include "exception.hpp"
 #include "value.hpp"
 
+#include <type_traits>
+
 namespace gi
 {
 namespace detail
@@ -271,6 +273,12 @@ operator^=(FlagType &lhs, FlagType rhs)
   { \
     return (lhs = static_cast<FlagType>( \
                 static_cast<unsigned>(lhs) ^ static_cast<unsigned>(rhs))); \
+  }
+
+#define GI_ENUM_NUMERIC(EnumType) \
+  inline std::underlying_type<EnumType>::type operator+(EnumType e) \
+  { \
+    return static_cast<std::underlying_type<EnumType>::type>(e); \
   }
 
 /* NOTE:
