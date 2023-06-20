@@ -28,6 +28,14 @@ timeout_add_seconds(guint interval, GLib::SourceFunc function) noexcept
 }
 
 guint
+timeout_add_seconds_once(guint interval, std::function<void()> function) noexcept
+{
+  // clang-format off
+  return timeout_add_seconds(interval, [=] { function(); return false; });
+  // clang-format on
+}
+
+guint
 timeout_add(guint interval, GLib::SourceFunc function) noexcept
 {
   return timeout_add(GLib::PRIORITY_DEFAULT_, interval, function);

@@ -14,6 +14,9 @@ GI_INLINE_DECL guint idle_add_once(std::function<void()> function) noexcept;
 GI_INLINE_DECL guint timeout_add_seconds(
     guint interval, GLib::SourceFunc function) noexcept;
 
+GI_INLINE_DECL guint timeout_add_seconds_once(
+    guint interval, std::function<void()> function) noexcept;
+
 GI_INLINE_DECL guint timeout_add(
     guint interval, GLib::SourceFunc function) noexcept;
 
