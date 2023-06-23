@@ -160,7 +160,8 @@ public:
   DECLARE_PROPERTY(choice, CppEnum)
   DECLARE_PROPERTY(flags, CppFlags)
 
-  DECLARE_SIGNAL(to_int, int(Derived, Object, bool, const std::string &))
+  DECLARE_SIGNAL(
+      to_int, int(Derived, Object, bool, gboolean, const std::string &))
   DECLARE_SIGNAL(to_string, std::string(Derived, int, gint64))
   DECLARE_SIGNAL(to_void, void(Derived, double, CppEnum, CppFlags))
 };
@@ -902,17 +903,18 @@ test_signal()
   // lambda callbacks
   int recv = 0;
   int ret = 7;
-  auto l1 = [&](Derived src, GObject_::Object o, bool b,
+  auto l1 = [&](Derived src, GObject_::Object o, bool b, bool c,
                 const std::string &s) -> int {
     assert(src == w);
     assert(o == v_o);
     assert(s == v_s);
     assert(b == v_b);
+    assert(c == !b);
     ++recv;
     return ret;
   };
   w.signal_to_int().connect(l1);
-  auto r = w.signal_to_int().emit(v_o, v_b, v_s);
+  auto r = w.signal_to_int().emit(v_o, v_b, !v_b, v_s);
   assert(recv == 1);
   assert(r == ret);
 

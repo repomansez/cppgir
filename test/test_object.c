@@ -243,8 +243,8 @@ gi_cpp_example_class_init (GICppExampleClass * klass)
 
   example_signals[EXAMPLE_TO_INT] =
       g_signal_new ("to-int", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
-      0, NULL, NULL, g_cclosure_marshal_generic, G_TYPE_INT, 3,
-      G_TYPE_OBJECT, G_TYPE_BOOLEAN, G_TYPE_STRING);
+      0, NULL, NULL, g_cclosure_marshal_generic, G_TYPE_INT, 4,
+      G_TYPE_OBJECT, G_TYPE_BOOLEAN, G_TYPE_BOOLEAN, G_TYPE_STRING);
 
   example_signals[EXAMPLE_TO_STRING] =
       g_signal_new ("to-string", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
