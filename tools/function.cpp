@@ -428,9 +428,12 @@ public:
             (flags & TYPE_LIST)
                 ? tinfo.ctype.substr(0, tinfo.ctype.size() - 1)
                 : fmt::format("traits::ctype<{}>::type", tinfo.first.cpptype);
-        unwrapsetup =
-            fmt::format("auto {} = detail::make_list_unwrap_range<{}> ({})",
-                unwrapvar, ltype, pname);
+        std::string termination;
+        if (!(flags & TYPE_LIST))
+          termination = tinfo.zeroterminated ? "true" : "false";
+        unwrapsetup = fmt::format(
+            "auto {} = detail::make_list_unwrap_range<{}> ({}{}{})", unwrapvar,
+            ltype, pname, termination.size() ? ", " : "", termination);
       } else if (tinfo.fixedsize) {
         cpp_decl = fmt::format(
             "{} {}[{}]", tinfo.first.cpptype, pname, tinfo.fixedsize);
