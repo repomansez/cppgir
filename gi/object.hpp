@@ -44,6 +44,8 @@ get_number_size_signed(GType type)
 inline bool
 compatible_type(GType expected, GType actual)
 {
+  if (expected == G_TYPE_BOOLEAN)
+    return std::abs(get_number_size_signed(actual)) == sizeof(gboolean);
   auto ssa_e = get_number_size_signed(expected);
   auto ssa_a = get_number_size_signed(actual);
   return ssa_e == ssa_a;
