@@ -1,10 +1,8 @@
 #include "common.hpp"
+#include "fs.hpp"
 #include "genbase.hpp"
 #include "genns.hpp"
 #include "repository.hpp"
-
-#include <experimental/filesystem>
-namespace fs = std::experimental::filesystem;
 
 #include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/split.hpp>

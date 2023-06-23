@@ -1,12 +1,10 @@
 #include "genns.hpp"
+#include "fs.hpp"
 #include "function.hpp"
 #include "genbase.hpp"
 
 #include <boost/algorithm/string/join.hpp>
 #include <boost/format.hpp>
-
-#include <experimental/filesystem>
-namespace fs = std::experimental::filesystem;
 
 #include <boost/property_tree/xml_parser.hpp>
 
