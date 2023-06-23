@@ -1,5 +1,7 @@
 #include "genbase.hpp"
 
+#include <map>
+
 static std::string
 qualify(const std::string &ns, const std::string &cpptype, int flags)
 {
