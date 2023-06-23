@@ -48,6 +48,13 @@ make_string(const char *s)
   return std::string(s ? s : "");
 }
 
+// helper string subtype
+// used to overload unwrap of optional string argument
+// (transfrom empty string to null)
+// NOTE std::optional requires C++17
+class optional_string : public std::string
+{};
+
 class noncopyable
 {
 public:
@@ -486,11 +493,25 @@ unwrap(const std::string &v, const transfer_none_t &,
   return v.c_str();
 }
 
+inline const gchar *
+unwrap(const detail::optional_string &v, const transfer_none_t &,
+    const direction_t & = direction_dummy)
+{
+  return v.empty() ? nullptr : v.c_str();
+}
+
 inline gchar *
 unwrap(const std::string &v, const transfer_full_t &,
     const direction_t & = direction_dummy)
 {
   return g_strdup(v.c_str());
+}
+
+inline gchar *
+unwrap(const detail::optional_string &v, const transfer_full_t &,
+    const direction_t & = direction_dummy)
+{
+  return v.empty() ? nullptr : g_strdup(v.c_str());
 }
 
 // enum conversion

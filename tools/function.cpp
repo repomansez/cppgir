@@ -404,9 +404,14 @@ public:
         } else {
           cpp_decl = fmt::format("{} {}", cpptype, pname);
         }
+        auto wpname = pname;
+        // cast/tag for special unwrap of optional string (empty to nullptr)
+        if (is_string && pinfo.nullable)
+          wpname = fmt::format(
+              "static_cast<const gi::detail::optional_string &>({})", pname);
         callexp =
             fmt::format(GI_NS_SCOPED + "unwrap ({}, {}, gi::direction_in)",
-                pname, get_transfer_parameter(transfer));
+                wpname, get_transfer_parameter(transfer));
       }
     } else if (flags & TYPE_CONTAINER) {
       auto tmpvar = pname + "_w";

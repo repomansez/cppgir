@@ -329,6 +329,13 @@ test_wrap()
     // now something we should be able to free
     cs = unwrap(s2, transfer_full);
     g_free((gpointer)cs);
+    // unwrap empty optional
+    const std::string &emptytest = "";
+    auto cempty = unwrap(emptytest, transfer_none);
+    assert(*cempty == 0);
+    auto ocempty = unwrap(
+        static_cast<const detail::optional_string &>(emptytest), transfer_none);
+    assert(ocempty == nullptr);
   }
 
   { // some more plain cases
