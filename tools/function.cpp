@@ -815,13 +815,7 @@ public:
     // array annotation or out parameter is frequently missing
     auto argdepth = std::count(pinfo.ptype.begin(), pinfo.ptype.end(), GI_PTR);
     auto rpdepth = get_pointer_depth(pinfo.tinfo.ctype);
-    // array declaration is not properly decayed to (additional pointer)
-    // type so allow for that but it could also mean that an array of plain
-    // records is at hand (rather than array of pointers, e.g.
-    // g_main_context_query)
-    if (kind != EL_SIGNAL && (argdepth != rpdepth) &&
-        !((flags & TYPE_ARRAY) && (argdepth == rpdepth + 1) &&
-            !(tinfo.first.flags & TYPE_BOXED)))
+    if ((kind != EL_SIGNAL) && (argdepth != rpdepth))
       throw skip(fmt::format("inconsistent {} {} pointer depth ({} vs {})",
           pinfo.direction, pinfo.name, rpdepth, argdepth));
     // now that has been checked, replace the declared type by deduced type
