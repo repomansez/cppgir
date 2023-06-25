@@ -85,7 +85,8 @@ GeneratorBase::parse_arginfo(const pt::ptree &node) const
   for (const auto &n : ntype) {
     if (n.first == "type" && !discard_element) {
       ArgTypeInfo &ti = i == 0 ? result.first : result.second;
-      parse_typeinfo(get_name(n.second), ti);
+      auto elname = get_name(n.second);
+      parse_typeinfo(elname, ti);
       if (!ti.flags)
         throw skip("container element not supported", skip::OK);
       // probably not, but give it a shot
@@ -93,6 +94,11 @@ GeneratorBase::parse_arginfo(const pt::ptree &node) const
       // avoid specialized bool vector
       if (ti.cpptype == "bool")
         ti.cpptype = "gboolean";
+      // some char arrays (e.g. g_regex* parameters) specify utf8 element type
+      // along with ctype char rather than char*
+      // so discard utf8 in that case and go for a plain array
+      if (kind == EL_ARRAY && elname == "utf8" && ti.ctype == "gchar")
+        parse_typeinfo(ti.ctype, ti);
       ++i;
     }
   }
