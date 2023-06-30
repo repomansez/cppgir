@@ -35,14 +35,15 @@ public:
   std::string find_in_dir(const fs::path p, const std::string &ns) const
   {
     std::string result;
+    fs::error_code ec;
     // check if in this directory
-    if (!fs::is_directory(p))
+    if (!fs::is_directory(p, ec))
       return "";
 
     auto f = p / (ns + GIR_SUFFIX);
     std::vector<fs::directory_entry> dirs;
-    for (auto &&entry : fs::directory_iterator(p)) {
-      if (fs::is_directory(entry)) {
+    for (auto &&entry : fs::directory_iterator(p, ec)) {
+      if (fs::is_directory(entry, ec)) {
         dirs.emplace_back(entry);
       } else if (f == entry) {
         // exact match
@@ -80,7 +81,8 @@ public:
   void generate(const std::string &gir, bool recurse)
   {
     fs::path f(gir);
-    auto path = fs::exists(f) ? gir : find(gir);
+    fs::error_code ec;
+    auto path = fs::exists(f, ec) ? gir : find(gir);
     if (path.empty())
       throw std::runtime_error("could not find GIR for " + gir);
     // avoid reading if possible
@@ -272,8 +274,9 @@ main(int argc, char *argv[])
   // at least the standard ignore file is required
   // or things will go wrong
   int cnt = 0;
+  fs::error_code ec;
   for (auto &f : ignore_files)
-    cnt += fs::exists(f);
+    cnt += fs::exists(f, ec);
 
   if (cnt == 0)
     return die(desc, "required default ignore file location not specified");

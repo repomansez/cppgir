@@ -7,6 +7,7 @@
 namespace fs
 {
 using namespace std::experimental::filesystem;
+using error_code = std::error_code;
 } // namespace fs
 
 #endif // FS_HPP
