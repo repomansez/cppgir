@@ -32,7 +32,7 @@ option(INTERNAL_EXPECTED "use internal expected-lite" ON)
 
 ## CONTENT ##
 
-find_package(Boost 1.58 REQUIRED COMPONENTS program_options system filesystem)
+find_package(Boost 1.58 REQUIRED COMPONENTS program_options)
 
 find_path(FORMAT_INCLUDE_DIRS fmt/format.h)
 find_library(FORMAT_LIBRARIES fmt)
@@ -65,7 +65,7 @@ target_compile_definitions(cppgir PRIVATE
     -DDEFAULT_GIRPATH=${GI_DEFAULT_GIRPATH})
 target_compile_definitions(cppgir PRIVATE
     -DDEFAULT_IGNORE_FILE=${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE_PLATFORM})
-target_link_libraries(cppgir Boost::program_options Boost::system ${FORMAT_LIBRARIES})
+target_link_libraries(cppgir Boost::program_options ${FORMAT_LIBRARIES})
 set_property(TARGET cppgir PROPERTY CXX_STANDARD 17)
 
 add_library(gi INTERFACE)
