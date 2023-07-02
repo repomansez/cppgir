@@ -17,27 +17,38 @@ namespace GLib = gi::repository::GLib;
 namespace GObject_ = gi::repository::GObject;
 
 // test examples;
-class GBoxedExample : public detail::GBoxedWrapper<GBoxedExample, GBExample>
+class GBoxedExampleBase
+    : public detail::GBoxedWrapper<GBoxedExampleBase, GBExample>
 {
-  typedef detail::GBoxedWrapper<GBoxedExample, GBExample> super_type;
+  typedef detail::GBoxedWrapper<GBoxedExampleBase, GBExample> super_type;
 
 public:
   static GType get_type_() { return GI_CPP_TYPE_BOXED_EXAMPLE; }
-  GBoxedExample(std::nullptr_t = nullptr) : super_type() {}
+  GBoxedExampleBase(std::nullptr_t = nullptr) : super_type() {}
 };
 
-class CBoxedExample : public detail::CBoxedWrapper<CBoxedExample, CBExample>
+class GBoxedExample
+    : public detail::GBoxedWrapper<GBoxedExample, GBExample, GBoxedExampleBase>
 {
-  typedef detail::CBoxedWrapper<CBoxedExample, CBExample> super_type;
+  typedef detail::GBoxedWrapper<GBoxedExample, GBExample, GBoxedExampleBase>
+      super_type;
+  using super_type::super_type;
+};
+
+// plain C
+class CBoxedExampleBase
+    : public detail::CBoxedWrapper<CBoxedExampleBase, CBExample>
+{
+  typedef detail::CBoxedWrapper<CBoxedExampleBase, CBExample> super_type;
 
 public:
-  CBoxedExample(std::nullptr_t = nullptr) : super_type() {}
+  CBoxedExampleBase(std::nullptr_t = nullptr) : super_type() {}
 };
 
-class CBoxedFinal
-    : public detail::CBoxedWrapper<CBoxedFinal, CBExample, CBoxedExample>
+class CBoxedExample
+    : public detail::CBoxedWrapper<CBoxedExample, CBExample, CBoxedExampleBase>
 {
-  typedef detail::CBoxedWrapper<CBoxedFinal, CBExample, CBoxedExample>
+  typedef detail::CBoxedWrapper<CBoxedExample, CBExample, CBoxedExampleBase>
       super_type;
   using super_type::super_type;
 };
@@ -300,7 +311,7 @@ test_wrap()
     std::swap(cbm2, cbm);
 
     // compile check
-    CBoxedFinal f = CBoxedFinal::new_();
+    CBoxedExample f = CBoxedExample::new_();
     f = nullptr;
   }
 
@@ -311,7 +322,7 @@ test_wrap()
     GBoxedExample w2 = w1;
     assert(w2 == w1);
     assert(w2.gobj_() == exc);
-    auto w3 = w2.copy();
+    GBoxedExample w3 = w2.copy();
     assert(w3 != w2);
     if (w2)
       w2 = nullptr;
