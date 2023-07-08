@@ -416,14 +416,16 @@ const constexpr scope_async_t scope_async = scope_async_t();
 const constexpr scope_notified_t scope_notified = scope_notified_t();
 
 // object/boxed conversion
-template<typename CType,
+template<typename CType, typename TransferType,
     typename CppType = typename traits::cpptype<CType *>::type,
     typename Enable =
         typename std::enable_if<traits::is_boxed<CppType>::value ||
                                 traits::is_wrapper<CppType>::value>::type>
 inline CppType
-wrap(CType *v, const transfer_t &t, const direction_t &w = direction_out)
+wrap(CType *v, const TransferType &t, const direction_t &w = direction_out)
 {
+  // should be called with a concrete transfer subtype
+  static_assert(!std::is_same<TransferType, transfer_t>::value, "");
   // the class wrap only has to deal with non-const class type
   typedef typename std::remove_const<CppType>::type TNC;
   return CppType::template wrap<TNC>(v, t.value, w.value);
