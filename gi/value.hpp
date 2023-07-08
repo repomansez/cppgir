@@ -400,7 +400,10 @@ public:
   {
     if (this->data_)
       return;
-    this->data_.reset(g_new0(GValue, 1), _deleter);
+    // make sure we match GValue boxed allocation with boxed free
+    // (though last kown implementation uses g_new0/g_free)
+    detail::Value tmp;
+    this->data_.reset((::GValue *)g_boxed_copy(G_TYPE_VALUE, &tmp), _deleter);
   }
 
   // convenience
