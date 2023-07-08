@@ -61,8 +61,13 @@ struct GBoxedFuncs
   static void free(void *data) { g_boxed_free(CppType::get_type_(), data); }
 };
 
+struct CBoxedFuncsBase
+{
+  static void free(void *data) { g_free(data); }
+};
+
 template<typename CppType, typename CType>
-struct CBoxedFuncs
+struct CBoxedFuncs : CBoxedFuncsBase
 {
   static CType *copy(const void *data)
   {
@@ -72,7 +77,6 @@ struct CBoxedFuncs
     return (CType *)g_memdup(data, sizeof(CType));
 #endif
   }
-  static void free(void *data) { g_free(data); }
 };
 
 template<typename CType, typename Funcs, typename TagType>
