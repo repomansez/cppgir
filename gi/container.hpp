@@ -498,14 +498,15 @@ struct destroy<std::string, void>
 };
 
 template<typename T>
-struct destroy<T, typename std::enable_if<traits::is_wrapper<T>::value>::type>
+struct destroy<T, typename std::enable_if<traits::is_wrapper<T>::value ||
+                                          traits::is_boxed<T>::value>::type>
 {
   struct helper : public T
   {
     friend struct destroy;
     using T::_deleter;
   };
-  static constexpr GDestroyNotify func = (GDestroyNotify)helper::_deleter;
+  static constexpr auto func = helper::_deleter;
 };
 
 } // namespace _traits
@@ -520,7 +521,7 @@ unwrap(const CppMap &m, const Transfer & /*t*/, const Direction &dir)
 
   GHashTable *d = g_hash_table_new_full(_traits::hash<key_type>::func,
       _traits::equal<key_type>::func, _traits::destroy<key_type>::func,
-      _traits::destroy<mapped_type>::func);
+      (GDestroyNotify)_traits::destroy<mapped_type>::func);
   // stolen later
   MapIterator<GHashTable> it(d, true);
   for (auto &e : m) {
