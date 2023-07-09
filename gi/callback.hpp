@@ -9,31 +9,6 @@ namespace gi
 {
 namespace detail
 {
-template<typename T, typename Enable = void>
-struct check_argument
-{
-  static void check(const T & /*arg*/) {}
-};
-
-template<typename T>
-struct check_argument<T,
-    typename std::enable_if<traits::is_cboxed<T>::value>::type>
-{
-  static void check(const T &arg)
-  {
-    int count = arg.use_count();
-    if (count > 1)
-      g_critical("invalid ownership count %d; copy argument if needed", count);
-  }
-};
-
-template<typename T>
-scope_guard
-make_argument_guard(const T &arg)
-{
-  return scope_guard([&arg]() { check_argument<T>::check(arg); });
-}
-
 inline std::string
 exception_desc(const std::exception &e)
 {
@@ -56,19 +31,7 @@ struct transform_caller<R(Args...), RetTransfer, Transfers...>
 private:
   static R do_call(Args &&...args, caller_type func, void *d)
   {
-    // some argument wrappers have not assumed full ownership (e.g. plain
-    // boxed) so check here that the callee did not hold on to it
-    // looks like (recent) GCC 11 might trigger -Wunused-value on this
-    // clang-format off
-_Pragma("GCC diagnostic push")
-_Pragma("GCC diagnostic ignored \"-Wunused-value\"")
-    scope_guard g[] = {make_argument_guard(args)...};
-    (void)g;
-_Pragma("GCC diagnostic pop")
-    // ref forward; check above can handle moved argument
-    // (though will likely pass by value later in call chain)
     return func(std::forward<Args>(args)..., d);
-    // clang-format on
   }
 
   template<typename T,

@@ -146,7 +146,7 @@ public:
     static_assert(sizeof(Cpp) == sizeof(self), "type wrap not supported");
     static_assert(std::is_base_of<self, Cpp>::value, "type wrap not supported");
     WrapperBase w((self::BaseObjectType *)(obj), own, argout);
-    return *static_cast<Cpp *>(&w);
+    return std::move(*static_cast<Cpp *>(&w));
   }
 };
 

@@ -106,12 +106,12 @@ class IteratorAdapter
   Iterator it_;
 
 public:
-  IteratorAdapter(Iterator _it) : it_(_it) {}
+  IteratorAdapter(Iterator _it) : it_(std::move(_it)) {}
 
   class iterator
   {
   private:
-    Iterator it_;
+    Iterator_Ref it_;
     GObject::Value val_;
     T value_{};
     IteratorResult result_{IteratorResult::DONE_};
@@ -125,7 +125,7 @@ public:
     typedef std::input_iterator_tag category;
 
     iterator() {}
-    iterator(Iterator _it) : it_(_it) { ++(*this); }
+    iterator(Iterator_Ref _it) : it_(_it) { ++(*this); }
     // only prefix required
     iterator &operator++()
     {

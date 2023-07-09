@@ -385,9 +385,6 @@ struct element_transfer<transfer_container_t>
 // * wrap dir in = wrap callback argument
 // * wrap dir out = wrap function output/return
 // the above info is only useful/relevant in case of transfer_none;
-// * in case of wrapping incoming callback arguments (to pass to Cpp callback)
-//   an optimization is to avoid copying incoming boxed (transfer none)
-//   (as would otherwise be needed when wrapping such a return value (to Cpp))
 // * determines whether to ref/ref_sink (wrap) or unref/refloat (unwrap) objects
 struct direction_t
 {
@@ -444,9 +441,8 @@ const constexpr scope_notified_t scope_notified = scope_notified_t();
 template<typename CType, typename TransferType,
     typename CppType = typename traits::cpptype<CType *>::type,
     typename Enable =
-        typename std::enable_if<traits::is_boxed<CppType>::value ||
-                                traits::is_wrapper<CppType>::value>::type>
-inline CppType
+        typename std::enable_if<traits::is_wrapper<CppType>::value>::type>
+inline typename std::remove_const<CppType>::type
 wrap(CType *v, const TransferType &t, const direction_t &w = direction_out)
 {
   // should be called with a concrete transfer subtype
@@ -454,6 +450,18 @@ wrap(CType *v, const TransferType &t, const direction_t &w = direction_out)
   // the class wrap only has to deal with non-const class type
   typedef typename std::remove_const<CppType>::type TNC;
   return CppType::template wrap<TNC>(v, t.value, w.value);
+}
+
+// special case; wrap an owned box with full transfer
+template<typename CType,
+    typename CppType = typename traits::cpptype<CType *>::type,
+    typename Enable =
+        typename std::enable_if<traits::is_boxed<CppType>::value>::type,
+    typename TNC = typename std::remove_const<CppType>::type>
+inline TNC
+wrap(CType *v, const transfer_full_t &, const direction_t & = direction_out)
+{
+  return CppType::template wrap<TNC>(v);
 }
 
 // special case; wrap a unowned box (that is, transfer none) to the Ref type
@@ -467,7 +475,7 @@ inline RefType
 wrap(CType *v, const transfer_none_t &, const direction_t & = direction_out)
 {
   // unowned and no copy in all cases
-  return RefType::template wrap<RefType>(v, false, false);
+  return RefType::template wrap<RefType>(v);
 }
 
 // special case; unwrap a floating ref as output (only for GObject)
@@ -504,12 +512,38 @@ unwrap(T &&v, const transfer_none_t &, const direction_in_t &)
   return v.gobj_();
 }
 
-template<typename T, typename T::BaseObjectType * = nullptr>
-inline typename traits::ctype<T>::type
-unwrap(
-    const T &v, const transfer_full_t &, const direction_t & = direction_dummy)
+namespace detail
 {
+// lvalue
+template<typename T,
+    typename std::enable_if<!traits::is_boxed<T>::value>::type * = nullptr>
+inline typename traits::ctype<T>::type
+unwrap(const T &v, const transfer_full_t &, const direction_t &, std::true_type)
+{
+  // no implicit copy for boxed; should end up in other case
+  static_assert(!traits::is_boxed<T>::value, "boxed copy");
   return v.gobj_copy_();
+}
+
+// rvalue
+template<typename T>
+inline typename traits::ctype<T>::type
+unwrap(T &&v, const transfer_full_t &, const direction_t &, std::false_type)
+{
+  // in case of wrapper/object;
+  // release only provided on base case with void* return
+  return (typename traits::ctype<T>::type)v.release_();
+}
+
+} // namespace detail
+
+template<typename T, typename std::decay<T>::type::BaseObjectType * = nullptr>
+inline typename traits::ctype<T>::type
+unwrap(T &&v, const transfer_full_t &t, const direction_t &d = direction_dummy)
+{
+  // universal reference dispatch
+  return detail::unwrap(
+      std::forward<T>(v), t, d, std::is_lvalue_reference<T>());
 }
 
 // string conversion

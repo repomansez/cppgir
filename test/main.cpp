@@ -16,6 +16,17 @@ using namespace gi;
 namespace GLib = gi::repository::GLib;
 namespace GObject_ = gi::repository::GObject;
 
+#define BOXED_COPY 0
+#if BOXED_COPY
+namespace gi
+{
+namespace repository
+{
+GI_ENABLE_BOXED_COPY(GBExample)
+}
+} // namespace gi
+#endif
+
 // test examples;
 // GBoxed
 class GBoxedExampleBase
@@ -330,7 +341,7 @@ test_wrap()
     auto ex2 = unwrap(cbn, transfer_none, direction_in);
     assert(ex2 == cbn.gobj_());
     // a fresh copy
-    auto ex3 = unwrap(cbn, transfer_full);
+    auto ex3 = unwrap(std::move(cbn), transfer_full);
     assert(ex3 != cbn.gobj_());
     gi_cpp_cbexample_free(ex3);
 
@@ -338,15 +349,15 @@ test_wrap()
     assert(cbn == nullptr);
     assert(cbn.gobj_() == nullptr);
     assert(!cbn);
-    auto ex4 = unwrap(cbn, transfer_full);
+    auto ex4 = unwrap(std::move(cbn), transfer_full);
     assert(ex4 == nullptr);
 
     // various basic operations
     CBoxedExample cbm(std::move(cbn));
     cbm = std::move(cbn);
-    CBoxedExample cbm2(cbm);
-    cbm2 = cbm;
-    std::swap(cbm2, cbm);
+    assert(!cbn);
+    std::swap(cbm, cbn);
+    assert(!cbm);
 
     // compile check
     CBoxedExample f = CBoxedExample::new_();
@@ -370,29 +381,41 @@ test_wrap()
   }
 
   { // similarly so gboxed
-    const GBExample *exc = gi_cpp_gbexample_new();
-    const GBoxedExample w1 = wrap(exc, transfer_full, direction_in);
-    // const easily lost btw
-    GBoxedExample w2 = w1;
-    assert(w2 == w1);
+    GBExample *exc = gi_cpp_gbexample_new();
+    GBoxedExample w1 = wrap(exc, transfer_full, direction_in);
+    GBoxedExample w2 = std::move(w1);
+    assert(!w1);
     assert(w2.gobj_() == exc);
-    GBoxedExample w3 = w2.copy();
+    GBoxedExample w3 = w2.copy_();
+    assert(w3);
     assert(w3 != w2);
-    if (w2)
-      w2 = nullptr;
+    assert(w3.gobj_() != w2.gobj_());
+    w3 = nullptr;
     // ref
-    GBoxedExampleRef r(w3);
-    assert(r.gobj_() == w3.gobj_());
+    GBoxedExampleRef r(w2);
+    assert(r.gobj_() == w2.gobj_());
     r = nullptr;
     assert(r.gobj_() == nullptr);
-    r = w3;
-    assert(r.gobj_() == w3.gobj_());
+    r = w2;
+    assert(r.gobj_() == w2.gobj_());
     // ref wrap
     r = wrap(exc, transfer_none, direction_in);
     assert(r.gobj_() == exc);
     auto ro = unwrap(r, transfer_none, direction_out);
     auto ri = unwrap(r, transfer_none, direction_in);
     assert(ri == ro);
+    auto rc = r.copy_();
+    assert(rc != r);
+
+#if BOXED_COPY
+    {
+      GBoxedExample ww{w3};
+      ww = w3;
+      r = w3;
+      ww = r;
+      ww = std::move(r);
+    }
+#endif
   }
 
   { // string
@@ -679,10 +702,8 @@ test_wrap()
           (GDestroyNotify)gi_cpp_cbexample_free);
       g_hash_table_insert(m, g_strdup(k1), gi_cpp_cbexample_new());
       g_hash_table_insert(m, g_strdup(k2), gi_cpp_cbexample_new());
-      auto wm = detail::wrap_map<std::string, GBoxedExample>(m, transfer_full);
+      auto wm = detail::wrap_map<std::string, CBoxedExample>(m, transfer_full);
       assert(wm.size() == 2);
-      // assert(wm[k1] == e1);
-      // assert(wm[k2] == e2);
 
       auto it = unwrap(std::move(wm), transfer_full, direction_in);
       auto t = it.gobj_(true);
@@ -726,6 +747,29 @@ test_wrap()
       // but the element is still there
       g_boxed_free(GI_CPP_TYPE_BOXED_EXAMPLE, ex);
     }
+    { // likewise with full transfer
+      GList *l{};
+      auto *ex = gi_cpp_gbexample_new();
+      l = g_list_append(l, ex);
+      auto src = detail::ListIterator<GList>(l, true, -1);
+      auto lr = detail::make_list_wrap_range<std::vector<GBoxedExample>>(
+          std::move(src));
+      auto v = wrap(lr, transfer_full, direction_out);
+      // l is gone now
+      l = nullptr;
+      assert(v.size() == 1);
+      assert(v[0].gobj_() == ex);
+      auto tl = detail::make_list_unwrap_range<GList>(std::move(v), false);
+      // revive list
+      auto li = unwrap(tl, transfer_full, direction_in);
+      // v should be empty now
+      assert(v.size() == 1);
+      assert(!v[0]);
+      // should be in l
+      assert(li.gobj_()->data == ex);
+      // li iterator handles list cleanup, but element needs cleaning here
+      g_boxed_free(GI_CPP_TYPE_BOXED_EXAMPLE, ex);
+    }
   }
 
   {
@@ -750,10 +794,10 @@ test_exception()
   assert(strstr(what, msg) != NULL);
 
   auto wr = wrap(err, transfer_none, direction_out);
-  assert(w.matches(domain, code));
+  assert(wr.matches(domain, code));
 
-  GLib::Error e;
-  e = w;
+  GLib::Error e{std::move(w)};
+  assert(!w);
   assert(e.matches(domain, code));
 
   check_error(nullptr);
@@ -903,6 +947,7 @@ test_value()
     assert(w2 == wob);
     assert(refcount(ob) == 4);
     auto wr = wrap(v.gobj_(), transfer_none, direction_out);
+    assert(wr == v);
     assert(refcount(ob) == 4);
     g_object_unref(ob);
     // others clean up by magic
@@ -918,15 +963,15 @@ test_value()
     Value v(CppEnum::VALUE_0);
     auto w = v.get_value<CppEnum>();
     assert(w == CppEnum::VALUE_0);
-    Value v1(v);
-    assert(v == v1);
+    Value v1(v.copy_());
+    assert(v != v1);
   }
   {
     Value v(CppFlags::VALUE_1);
     auto w = v.get_value<CppFlags>();
     assert(w == CppFlags::VALUE_1);
-    Value v1(v);
-    assert(v == v1);
+    Value v1(v.copy_());
+    assert(v != v1);
   }
   { // test function; auto conversion
     auto tf = [](Value v, GType t) { assert(G_VALUE_TYPE(v.gobj_()) == t); };

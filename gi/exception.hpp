@@ -68,7 +68,7 @@ class Error : public gi::detail::GBoxedWrapperBase<Error, GError>
   typedef gi::detail::GBoxedWrapperBase<Error, GError> super_type;
 
 public:
-  Error(GError *obj, bool own, bool copy) : super_type(obj, own, copy) {}
+  Error(GError *obj = nullptr) : super_type(obj) {}
 
   static GType get_type_() G_GNUC_CONST { return g_error_get_type(); }
 
@@ -98,7 +98,9 @@ namespace GLib
 {
 class Error_Ref;
 
-class Error : public std::runtime_error, public detail::Error
+class Error
+    : public std::runtime_error,
+      public detail::GBoxedWrapper<Error, ::GError, detail::Error, Error_Ref>
 {
   typedef std::runtime_error super;
 
@@ -111,11 +113,10 @@ class Error : public std::runtime_error, public detail::Error
   }
 
 public:
-  typedef Error_Ref ReferenceType;
-
-  Error(GError *obj = nullptr, bool own = true, bool copy = true)
-      : super(make_message(obj)), detail::Error(obj, own, copy)
-  {}
+  explicit Error(GError *obj = nullptr) : super(make_message(obj))
+  {
+    data_ = obj;
+  }
 
   // GError* g_error_new_literal (GQuark domain, gint code, const gchar*
   // message);
@@ -123,21 +124,20 @@ public:
       GQuark domain, gint code, const std::string &message)
   {
     return Error(g_error_new_literal(
-                     domain, code, gi::unwrap(message, gi::transfer_none)),
-        true, true);
+        domain, code, gi::unwrap(message, gi::transfer_none)));
   }
 
   // GError* g_error_copy (const GError* error);
-  inline Error copy() const { return Error(g_error_copy(gobj_()), true, true); }
+  inline Error copy() const { return Error(g_error_copy(gobj_())); }
 
   // override wrap since we are no longer in a simple single-base case
   template<typename Cpp, typename Enable = typename std::enable_if<
                              std::is_base_of<Error, Cpp>::value>::type>
-  static Cpp wrap(const typename Cpp::BaseObjectType *obj, bool own, bool copy)
+  static Cpp wrap(const typename Cpp::BaseObjectType *obj)
   {
     static_assert(sizeof(Cpp) == sizeof(Error), "type wrap not supported");
-    Error w(const_cast<GError *>(obj), own, copy);
-    return *static_cast<Cpp *>(&w);
+    Error w(const_cast<GError *>(obj));
+    return std::move(*static_cast<Cpp *>(&w));
   }
 };
 
@@ -149,7 +149,7 @@ class Error_Ref
   using super_type::super_type;
 
   // GError* g_error_copy (const GError* error);
-  inline Error copy() const { return Error(g_error_copy(gobj_()), true, true); }
+  inline Error copy() const { return Error(g_error_copy(gobj_())); }
 };
 
 } // namespace GLib

@@ -1053,6 +1053,7 @@ public:
     auto gtype = get_attribute(node, AT_GLIB_GET_TYPE, "");
     auto basedef = toupper(fmt::format("GI_{}_{}_BASE", ns, name));
     // class definition
+    bool is_variant = false;
     if (kind == EL_OBJECT) {
       out_decl << fmt::format(
           obj_templ, namebase, ctype, parent.cpptype, basedef, nsbase);
@@ -1064,7 +1065,7 @@ public:
                   (gtype.size() ? "GBoxedWrapperBase" : "CBoxedWrapperBase");
       auto parent = fmt::format("{}<{}, {}>", tmpl, namebase, ctype);
       // override if special fundamental boxed-like case
-      if (current.girname == GIR_GVARIANT) {
+      if ((is_variant = (current.girname == GIR_GVARIANT))) {
         parent = "detail::VariantWrapper";
         gtype.clear();
       }
@@ -1131,7 +1132,7 @@ public:
       nst.push(ns, false);
       auto supertype = basedef;
       auto reftype = name + GI_SUFFIX_REF;
-      if (kind != EL_OBJECT && kind != EL_INTERFACE) {
+      if (kind != EL_OBJECT && kind != EL_INTERFACE && !is_variant) {
         // boxed base templates define a few members with CppType return type
         // so in the CppTypeBase defined above that is still CppTypeBase
         // again add the template as subclass but now with final CppType
@@ -1148,7 +1149,7 @@ public:
       out_decl << fmt::format(fmtclass, name, supertype) << std::endl;
 
       // in case of boxed, also define ref type
-      if (kind != EL_OBJECT && kind != EL_INTERFACE) {
+      if (kind != EL_OBJECT && kind != EL_INTERFACE && !is_variant) {
         auto tmpl = GI_NS_DETAIL_SCOPED +
                     (gtype.size() ? "GBoxedRefWrapper" : "CBoxedRefWrapper");
         supertype = fmt::format("{}<{}, {}, {}>", tmpl, name, ctype, basedef);

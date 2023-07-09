@@ -9,6 +9,7 @@ namespace
 
 const int INDEX_RETURN{-5};
 const int INDEX_INSTANCE{-1};
+const std::string MOVE = "std::move";
 
 struct FunctionGenerator : public GeneratorBase
 {
@@ -418,13 +419,18 @@ public:
         callexp = "nullptr";
       } else {
         // preserve const signature and always so for string
+        // at least, if it makes sense; full transfer on const does not
+        // (as we may have to move from it)
         bool is_string = (flags & TYPE_BASIC);
-        if (is_const(ctype) || is_string) {
+        if ((is_const(ctype) && transfer == TRANSFER_NOTHING) || is_string) {
           cpp_decl = fmt::format("const {} & {}", cpptype, pname);
         } else {
           cpp_decl = fmt::format("{} {}", cpptype, pname);
         }
         auto wpname = pname;
+        // may need to move from a boxed wrapper
+        if ((flags & TYPE_BOXED) && pinfo.transfer == TRANSFER_FULL)
+          wpname = fmt::format("{}({})", MOVE, pname);
         // cast/tag for special unwrap of optional string (empty to nullptr)
         if (is_string && pinfo.nullable)
           wpname = fmt::format(
@@ -438,28 +444,42 @@ public:
       auto tmpvar = pname + "_w";
       auto unwrapvar = pname + "_i";
       std::string exp_data, exp_size, unwrapsetup;
+      auto boxedfull = [&pinfo](const TypeInfo &tinfo) {
+        return (pinfo.transfer == TRANSFER_FULL) && (tinfo.flags & TYPE_BOXED);
+      };
       if (flags & TYPE_MAP) {
-        cpp_decl =
-            fmt::format("const std::map<{}, {}> & {}", tinfo.first.cpptype,
-                tinfo.second.cppreftype(pinfo.transfer), pname);
-        unwrapsetup = fmt::format("auto & {} = {}", unwrapvar, pname);
+        unwrapsetup = fmt::format("auto && {} = {}", unwrapvar, pname);
+        auto cpp_map = fmt::format("std::map<{}, {}>", tinfo.first.cpptype,
+            tinfo.second.cppreftype(pinfo.transfer));
+        if (boxedfull(tinfo.second)) {
+          cpp_decl = fmt::format("{} && {}", cpp_map, pname);
+          // hackety hack
+          unwrapvar = fmt::format("{}({})", MOVE, unwrapvar);
+        } else {
+          cpp_decl = fmt::format("const {} & {}", cpp_map, pname);
+        }
       } else if ((flags & TYPE_LIST) || tinfo.zeroterminated) {
         auto cpp_list = fmt::format("std::vector<{}>", cppreftype);
         // NULL array and empty array (with a single NULL member) are distinct
         if (ctx.options.optional && tinfo.zeroterminated && pinfo.nullable)
           cpp_list = fmt::format("gi::optional<{}>", cpp_list);
-        cpp_decl = fmt::format(
-            "const {} & {}", cpp_list, pname);
-        auto ltype =
-            (flags & TYPE_LIST)
-                ? ctype.substr(0, ctype.size() - 1)
-                : fmt::format("traits::ctype<{}>::type", cppreftype);
+        if (boxedfull(tinfo.first)) {
+          cpp_decl = fmt::format("{} && {}", cpp_list, pname);
+        } else {
+          cpp_decl = fmt::format("const {} & {}", cpp_list, pname);
+        }
+        auto ltype = (flags & TYPE_LIST)
+                         ? ctype.substr(0, ctype.size() - 1)
+                         : fmt::format("traits::ctype<{}>::type", cppreftype);
         std::string termination;
         if (!(flags & TYPE_LIST))
           termination = tinfo.zeroterminated ? "true" : "false";
-        unwrapsetup = fmt::format(
-            "auto {} = detail::make_list_unwrap_range<{}> ({}{}{})", unwrapvar,
-            ltype, pname, termination.size() ? ", " : "", termination);
+        // forward reference from parameter declaration to range
+        unwrapsetup =
+            fmt::format("auto {} = detail::make_list_unwrap_range<{}> "
+                        "(std::forward<decltype({})>({}){}{})",
+                unwrapvar, ltype, pname, pname, termination.size() ? ", " : "",
+                termination);
       } else if (tinfo.fixedsize) {
         cpp_decl = fmt::format("{} {}[{}]", cppreftype, pname, tinfo.fixedsize);
         exp_data = pname;
@@ -1026,12 +1046,31 @@ public:
       auto call = fmt::format(
           "{} ({})", def.c_callee, boost::algorithm::join(temp, ", "));
       call = fmt::format(def.ret_format, call);
+      std::vector<std::string> pre_return;
       std::string returns;
       if (def.cpp_outputs.size() == 1) {
-        returns = fmt::format("return {};", def.cpp_outputs[0].value);
+        // avoid -Wpessimizing-move on std::move(x)
+        // so pass along as-is
+        auto &ret = def.cpp_outputs[0].value;
+        returns = fmt::format("return {};", ret);
       } else if (def.cpp_outputs.size() > 1) {
+        // wrap in a move()
+        // may be needed for move-only types in temp variables
+        // however, again avoid -Wpessimizing-move
+        // (in case of moving from an expression/temporary)
+        // so assign to an intermediate ref and move from that
+        // (and should not hurt in other cases)
+        // auto moved_outputs = def.cpp_outputs;
+        static const std::string tmp_prefix = "tmp_return_";
+        int count = 0;
+        std::vector<std::string> outputs;
+        for (auto &e : def.cpp_outputs) {
+          pre_return.push_back(
+              fmt::format("auto &&{}{} = {}", tmp_prefix, ++count, e.value));
+          outputs.push_back(fmt::format("{}({}{})", MOVE, tmp_prefix, count));
+        }
         returns = fmt::format("return std::make_tuple ({});",
-            join_outputs(def.cpp_outputs, &Output::value));
+            boost::algorithm::join(outputs, ","));
       }
       if (options.except == opt_except::EXPECTED && returns.empty()) {
         // expected<void> is no longer void, so needs explicit return
@@ -1066,6 +1105,8 @@ public:
         oss_impl << indent << p << ';' << std::endl;
       oss_impl << indent << call << ';' << std::endl;
       for (const auto &p : def.post_call)
+        oss_impl << indent << p << ';' << std::endl;
+      for (const auto &p : pre_return)
         oss_impl << indent << p << ';' << std::endl;
       if (returns.size())
         oss_impl << indent << returns << std::endl;

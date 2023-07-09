@@ -91,10 +91,34 @@ to use and navigate in generated code, along with following comments:
 In overall, the generated code is very lightweight and clear, easily understood
 and with little runtime overhead. For instance, a GObject is still a single
 pointer along with class code for easily handling it around and managing
-refcount (including cleanup upon destruction). Similarly, a boxed GType is
-handled by a `std::shared_ptr` (with `g_boxed_free` deleter) and suitable
-helper methods. Various enum, (static) method, functions, typedef (for
-callback) fill in the rest.
+refcount (including cleanup upon destruction).
+
+Similarly, but with a minor twist, wrappers for a boxed GType `MyBox` come in 2
+kinds; an owning `MyBox` and a non-owning `MyBox_Ref`.  In both cases, the
+wrapper is again a single pointer with some suitable/applicable helper methods.
+The former essentially acts a "unique ptr" (with `g_boxed_free` deleter) whereas
+the latter acts as a "naked ptr/reference" (without any ownership or cleanup).
+Obviously, for the latter case, all the usual caution regarding dangling
+references (etc) applies. The latter are used for "transfer `none`" cases and
+the former in transfer `full` situations.  In case a safe "reference" needs to
+be kept around (e.g. in some member), then a `_Ref` can be `.copy_()`'d (which
+uses `g_boxed_copy`) to an owning wrapper. The above semantics also imply that
+the owning wrapper is move-only (and again `.copy_()` yields a copy).  However,
+there are quite some cases where a boxed copy is based on a refcount (which also
+preserves the box identity/pointer). Those cases have been specially marked (in
+overrides) to make the owning wrappers copyable as well.  Likewise, a `_Ref` of
+such cases can be (implicitly) assigned/copied to an owning one (in each case
+triggering a `g_boxed_copy` which is then known to be plain and cheap).
+If desired, additional wrappers could be marked as copyable, in which case a
+wrapper copy invokes a potentially more expensive (and non-identity preserving)
+`g_boxed_copy`.  Also, or alternatively, if `GI_ENABLE_BOXED_COPY_ALL` is
+defined and truthy, then all boxed wrappers are copyable in that way.
+
+Plain records (i.e. structs with no registered GType) are handled in a similar
+fashion, with `g_free` as "deleter" (and without any copy support).
+
+Various enum, (static) method, functions, typedef (for callback) fill in the
+rest.
 
 Functions that involve the usual `GError` return pattern are wrapped in a few
 ways.  On the one hand, in a straight way, where the error is a (wrapped error)

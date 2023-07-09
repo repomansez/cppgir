@@ -239,6 +239,23 @@ list_wrap_range<T *, SourceListIt> inline make_list_wrap_range(
   return list_wrap_range<T *, SourceListIt>{std::move(_src), dest};
 }
 
+// element unwrap cast helper;
+// element reference type depends on container reference type
+// lvalue
+template<typename T>
+T
+cast_ref(T &&el, std::true_type)
+{
+  return el;
+}
+// rvalue
+template<typename T>
+typename std::remove_reference<T>::type &&
+cast_ref(T &&el, std::false_type)
+{
+  return std::move(el);
+}
+
 // loop helper
 template<typename CppType, typename TargetIt, typename SourceListIt,
     typename Transfer, typename Direction>
@@ -263,6 +280,13 @@ TargetList
 wrap(list_wrap_range<TargetList, SourceListIt> &r, const Transfer &t,
     const Direction &dir)
 {
+  // validation check; no transfer full to a reftype
+  using DestType =
+      typename list_wrap_range<TargetList, SourceListIt>::value_type;
+  static_assert(!(std::is_same<Transfer, transfer_full_t>::value &&
+                    traits::is_reftype<DestType>::value),
+      "full transfer to reftype");
+
   TargetList result;
   auto it = std::back_inserter(result);
   wrap_loop<typename TargetList::value_type>(it, r.src, t, dir);
@@ -303,7 +327,8 @@ wrap_array(CType *l, const Transfer &t, int size, CppType *output)
 }
 
 // helper type to capture input cpp and desired output
-template<typename TargetList, typename Iterator>
+template<typename TargetList, typename Iterator,
+    typename LValReference = std::true_type>
 struct list_unwrap_range
 {
   // input data
@@ -324,12 +349,32 @@ list_unwrap_range<TargetList,
   return {l.begin(), l.end(), zeroterminated, false};
 }
 
+template<typename TargetList, typename CppList>
+list_unwrap_range<TargetList, typename CppList::iterator,
+    std::false_type> inline make_list_unwrap_range(CppList &&l,
+    bool zeroterminated = false)
+{
+  return {l.begin(), l.end(), zeroterminated, false};
+}
+
 #if GI_OPTIONAL_CONTAINER
 template<typename TargetList, typename CppList>
 list_unwrap_range<TargetList,
     typename CppList::
         const_iterator> inline make_list_unwrap_range(const gi::
                                                           optional<CppList> &l,
+    bool zeroterminated = false)
+{
+  if (!l) {
+    CppList dummy;
+    return {dummy.begin(), dummy.end(), zeroterminated, true};
+  }
+  return {l.value().begin(), l.value().end(), zeroterminated, false};
+}
+
+template<typename TargetList, typename CppList>
+list_unwrap_range<TargetList, typename CppList::iterator,
+    std::false_type> inline make_list_unwrap_range(gi::optional<CppList> &&l,
     bool zeroterminated = false)
 {
   if (!l) {
@@ -360,8 +405,8 @@ template<typename T, typename Enable = void>
 struct is_plain_array_range : public std::false_type
 {};
 
-template<typename T, typename Iterator>
-struct is_plain_array_range<list_unwrap_range<T, Iterator>,
+template<typename T, typename Iterator, typename LV>
+struct is_plain_array_range<list_unwrap_range<T, Iterator, LV>,
     typename std::enable_if<
         traits::is_plain<T>::value &&
         std::is_same<T,
@@ -372,13 +417,13 @@ struct is_plain_array_range<list_unwrap_range<T, Iterator>,
 typedef list_unwrap_range<guint8, std::vector<guint8>::const_iterator> TT;
 static_assert(is_plain_array_range<TT>::value, "");
 
-template<typename ListType, typename Iterator, typename Transfer,
+template<typename ListType, typename Iterator, typename LVR, typename Transfer,
     typename Direction = direction_t,
     typename BListType = typename std::decay<ListType>::type,
     typename std::enable_if<!is_plain_array_range<
-        list_unwrap_range<ListType, Iterator>>::value>::type * = nullptr>
+        list_unwrap_range<ListType, Iterator, LVR>>::value>::type * = nullptr>
 ListIterator<BListType>
-unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer & /*t*/,
+unwrap(list_unwrap_range<ListType, Iterator, LVR> &src, const Transfer & /*t*/,
     const Direction &dir = direction_dummy)
 {
   typedef ListIterator<BListType> it_type;
@@ -403,7 +448,9 @@ unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer & /*t*/,
         !list_operations<ListType>::value || std::is_pointer<el_type>::value,
         "expected pointer type");
     // runtime nor GValue cares about const stuff
-    it.push((typename it_type::value_type)(unwrap(el, el_transfer, dir)));
+    // NOTE move will really only have an effect if el is non-const
+    it.push((typename it_type::value_type)(unwrap(
+        cast_ref(el, LVR()), el_transfer, dir)));
   }
   if (src.zeroterminated)
     it.push(typename it_type::value_type());
@@ -537,10 +584,11 @@ struct destroy<T, typename std::enable_if<traits::is_wrapper<T>::value ||
 } // namespace _traits
 
 // avoid overload ambiguity
-template<typename CppMap, typename Transfer, typename Direction,
+template<typename CppMapUniv, typename Transfer, typename Direction,
+    typename CppMap = typename std::decay<CppMapUniv>::type,
     typename key_type = typename CppMap::key_type>
 MapIterator<GHashTable>
-unwrap(const CppMap &m, const Transfer & /*t*/, const Direction &dir)
+unwrap(CppMapUniv &&m, const Transfer & /*t*/, const Direction &dir)
 {
   typedef typename CppMap::mapped_type mapped_type;
 
@@ -552,8 +600,10 @@ unwrap(const CppMap &m, const Transfer & /*t*/, const Direction &dir)
   for (auto &e : m) {
     // always full as container assumes ownership with proper functions set
     // above also again never mind possible const pointer
+    // map value-category determines whether we can/should move from elements
+    using LVR = std::is_lvalue_reference<CppMapUniv>;
     it.push((gpointer)unwrap(e.first, transfer_full, dir),
-        (gpointer)unwrap(e.second, transfer_full, dir));
+        (gpointer)unwrap(cast_ref(e.second, LVR()), transfer_full, dir));
   }
 
   return it;
@@ -583,6 +633,11 @@ void
 wrap_map_fill(TargetMap &map, KeyCType key, EntryCType value, const Transfer &t,
     const Direction &dir)
 {
+  // validation check; no transfer full to a reftype
+  using DestType = typename TargetMap::value_type;
+  static_assert(!(std::is_same<Transfer, transfer_full_t>::value &&
+                    traits::is_reftype<DestType>::value),
+      "full transfer to reftype");
   map[wrap(key, t, dir)] = wrap(value, t, dir);
 }
 
@@ -596,7 +651,6 @@ wrap(map_wrap_range<TargetMap, SourceMapIt> &r, const Transfer & /*t*/,
   typedef
       typename traits::ctype<typename TargetMap::mapped_type>::type EntryCType;
   typedef typename element_transfer<Transfer>::type ElTransfer;
-  ElTransfer el_transfer;
 
   constexpr bool steal =
       traits::is_boxed<typename TargetMap::mapped_type>::value &&

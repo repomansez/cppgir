@@ -67,7 +67,7 @@ T
 expect(gi::result<T> &&t)
 {
   if (!t)
-    detail::try_throw(t.error());
+    detail::try_throw(std::move(t.error()));
   return std::move(*t);
 }
 

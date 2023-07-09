@@ -8,6 +8,32 @@
 
 namespace gi
 {
+namespace repository
+{
+// specialize to enable copyable boxed wrapper
+// ideally only used in case where the copy is (equivalently);
+// * cheap
+// * does not change the underlying pointer
+// * refcount based
+// * has no semantics effects
+//   (e.g. GstMiniObject refcount affects writable)
+template<typename CType>
+struct enable_boxed_copy :
+#if GI_ENABLE_BOXED_COPY_ALL
+    public std::true_type
+#else
+    public std::false_type
+#endif
+{};
+
+// should be used within proper namespace
+#define GI_ENABLE_BOXED_COPY(CType) \
+  template<> \
+  struct enable_boxed_copy<CType> : public std::true_type \
+  {};
+
+} // namespace repository
+
 namespace detail
 {
 // class tags
@@ -26,11 +52,11 @@ public:
   typedef CType BaseObjectType;
 
 protected:
-  std::shared_ptr<CType> data_;
+  CType *data_ = nullptr;
 
 public:
-  CType *gobj_() { return data_.get(); }
-  const CType *gobj_() const { return data_.get(); }
+  CType *gobj_() { return data_; }
+  const CType *gobj_() const { return data_; }
 
   explicit operator bool() { return (bool)data_; }
 
@@ -47,8 +73,6 @@ public:
   }
 
   bool operator!=(std::nullptr_t o) const { return data_ != o; }
-
-  bool use_count() const { return data_ ? data_.use_count() : 0; }
 };
 
 template<typename CppType, typename CType>
@@ -99,21 +123,25 @@ protected:
   }
 
 public:
-  BoxedWrapper(CType *obj = nullptr, bool own = true, bool copy = true)
-  {
-    this->data_ = std::shared_ptr<CType>(own ? obj : (copy ? _copy(obj) : obj),
-        own || (!own && copy) ? _deleter : _dummy_deleter);
-  }
+  BoxedWrapper(CType *obj = nullptr) noexcept { this->data_ = obj; }
 
   CType *gobj_copy_() const { return _copy(this->gobj_()); }
 
+  CType *release_()
+  {
+    auto tmp = this->data_;
+    this->data_ = nullptr;
+    return tmp;
+  }
+
+  // resulting casted type determines ownership
   template<typename Cpp>
-  static Cpp wrap(const typename Cpp::BaseObjectType *obj, bool own, bool copy)
+  static Cpp wrap(const typename Cpp::BaseObjectType *obj)
   {
     static_assert(sizeof(Cpp) == sizeof(self), "type wrap not supported");
     static_assert(std::is_base_of<self, Cpp>::value, "type wrap not supported");
-    BoxedWrapper w(const_cast<typename Cpp::BaseObjectType *>(obj), own, copy);
-    return *static_cast<Cpp *>(&w);
+    BoxedWrapper w(const_cast<typename Cpp::BaseObjectType *>(obj));
+    return std::move(*static_cast<Cpp *>(&w));
   }
 };
 
@@ -128,12 +156,78 @@ template<typename CppType, typename CType>
 using GBoxedWrapperBase =
     BoxedWrapper<CType, GBoxedFuncs<CppType, CType>, GBoxed>;
 
+// assuming Base has suitable members such as above BoxedWrapper
+template<typename Base>
+class MoveWrapper : public Base
+{
+  typedef Base super;
+
+public:
+  using super::super;
+
+  ~MoveWrapper() { this->_deleter(this->data_); }
+
+  MoveWrapper(const MoveWrapper &) = delete;
+  MoveWrapper &operator=(const MoveWrapper &) = delete;
+
+  MoveWrapper(MoveWrapper &&o) noexcept { *this = std::move(o); }
+  MoveWrapper &operator=(MoveWrapper &&o) noexcept
+  {
+    if (this != &o) {
+      this->_deleter(this->data_);
+      this->data_ = o.data_;
+      o.data_ = nullptr;
+    }
+    return *this;
+  }
+};
+
+template<typename Base>
+class CopyWrapper : public MoveWrapper<Base>
+{
+  typedef MoveWrapper<Base> super;
+
+public:
+  using super::super;
+
+  CopyWrapper(const CopyWrapper &o) noexcept : super()
+  {
+    this->data_ = this->_copy(o.data_);
+  }
+  CopyWrapper &operator=(const CopyWrapper &o) noexcept
+  {
+    if (this != &o) {
+      this->_deleter(this->data_);
+      this->data_ = this->_copy(o.data_);
+    }
+    return *this;
+  }
+
+  CopyWrapper(CopyWrapper &&o) noexcept = default;
+  CopyWrapper &operator=(CopyWrapper &&o) noexcept = default;
+
+  // also accept from corresponding Reference (also based on Base)
+  CopyWrapper(const Base &o) noexcept : super()
+  {
+    this->data_ = this->_copy(((CopyWrapper &)o).data_);
+  }
+  CopyWrapper(Base &&o) noexcept : super()
+  {
+    (super &)(*this) = std::move((super &)o);
+  }
+};
+
+template<typename CType, typename Base>
+using SelectWrapper =
+    typename std::conditional<repository::enable_boxed_copy<CType>::value,
+        CopyWrapper<Base>, MoveWrapper<Base>>::type;
+
 // basis for registered boxed types
 template<typename CppType, typename CType,
     typename Base = GBoxedWrapperBase<CppType, CType>, typename RefType = void>
-class GBoxedWrapper : public Base
+class GBoxedWrapper : public SelectWrapper<CType, Base>
 {
-  typedef Base super;
+  typedef SelectWrapper<CType, Base> super;
 
 public:
   typedef RefType ReferenceType;
@@ -150,15 +244,13 @@ public:
     // still guessing here that all-0 makes for a decent init :-(
     CType tmp;
     memset(&tmp, 0, sizeof(tmp));
-    this->data_.reset(
-        (CType *)g_boxed_copy(this->get_type_(), &tmp), this->_deleter);
+    this->data_ = (CType *)g_boxed_copy(this->get_type_(), &tmp);
   }
 
-  // essentially g_boxed_copy that can be overridden by subclass if so
-  // provided
-  CppType copy()
+  // essentially g_boxed_copy
+  CppType copy_() const
   {
-    return super::template wrap<CppType>(this->gobj_copy_(), true, false);
+    return super::template wrap<CppType>(this->gobj_copy_());
   }
 };
 
@@ -169,7 +261,7 @@ using CBoxedWrapperBase =
 // basis for non-registered plain C boxed type
 template<typename CppType, typename CType,
     typename Base = CBoxedWrapperBase<CppType, CType>, typename RefType = void>
-class CBoxedWrapper : public Base
+class CBoxedWrapper : public MoveWrapper<Base>
 {
   typedef Base super;
 
@@ -182,12 +274,12 @@ public:
   {
     if (this->data_)
       return;
-    this->data_.reset(g_new0(CType, 1), this->_deleter);
+    this->data_ = g_new0(CType, 1);
   }
 
   static CppType new_()
   {
-    return super::template wrap<CppType>(g_new0(CType, 1), true, false);
+    return super::template wrap<CppType>(g_new0(CType, 1));
   }
 };
 
@@ -221,22 +313,20 @@ class GBoxedRefWrapper : public Base
 public:
   typedef CppType BoxType;
 
-  using super::super;
-
   GBoxedRefWrapper(std::nullptr_t = nullptr) {}
 
   // construct from owning version, but not the other way around
   // (which requires an explicit copy)
   GBoxedRefWrapper(const CppType &other)
   {
-    (super &)(*this) = super::template wrap<super>(other.gobj_(), false, false);
+    (super &)(*this) = super::template wrap<super>(other.gobj_());
   }
 
   // support way to convert to owning box
   // (by means of copy as opposed to a simple ref)
-  CppType copy()
+  CppType copy_() const
   {
-    return super::template wrap<CppType>(this->gobj_copy_(), true, false);
+    return super::template wrap<CppType>(this->gobj_copy_());
   }
 };
 
@@ -255,7 +345,7 @@ public:
   // (which requires an explicit copy)
   CBoxedRefWrapper(const CppType &other)
   {
-    (super &)(*this) = super::template wrap<super>(other.gobj_(), false, false);
+    (super &)(*this) = super::template wrap<super>(other.gobj_());
   }
 };
 
