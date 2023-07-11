@@ -136,6 +136,17 @@ public:
 
   GBoxedWrapper(std::nullptr_t = nullptr) {}
 
+  void allocate_()
+  {
+    if (this->data_)
+      return;
+    // make sure we match boxed allocation with boxed free
+    // still guessing here that all-0 makes for a decent init :-(
+    CType tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    this->data_.reset((CType *)g_boxed_copy(this->get_type_(), &tmp));
+  }
+
   // essentially g_boxed_copy that can be overridden by subclass if so
   // provided
   CppType copy()
@@ -154,7 +165,7 @@ class CBoxedWrapper : public Base
 public:
   CBoxedWrapper(std::nullptr_t = nullptr) {}
 
-  void allocate()
+  void allocate_()
   {
     if (this->data_)
       return;
@@ -166,6 +177,27 @@ public:
     return super::template wrap<CppType>(g_new0(CType, 1), true, false);
   }
 };
+
+// allocate helper;
+// dispatch to method if available
+template<typename T, typename Enable = void>
+struct allocator : public std::false_type
+{
+  static void allocate(T &) {}
+};
+
+template<typename T>
+struct allocator<T, decltype(T().allocate_())> : public std::true_type
+{
+  static void allocate(T &v) { v.allocate_(); }
+};
+
+template<typename T>
+void
+allocate(T &v)
+{
+  allocator<T>::allocate(v);
+}
 
 } // namespace detail
 

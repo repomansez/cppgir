@@ -731,25 +731,42 @@ public:
       auto cvar = pname + "_c";
       // such call is typically used for things that do not need cleanup
       // (e.g. GstMapInfo, etc), though GValue is a popular and prominent
-      // exception so let's use a trait to allow for custom additional
-      // destructor cleanup when needed
-      def.pre_call.push_back(
-          fmt::format("traits::unset_wrapper<{}>::type {}", tinfo.dtype, cvar));
-      auto cvalue = fmt::format("({}*) &{}", tinfo.dtype, cvar);
-      def.c_call[param_no] =
-          pinfo.optional && as_param
-              ? fmt::format("{} ? {} : nullptr", pname, cvalue)
-              : cvalue;
-      // then wrap the local var into output
-      auto output =
-          fmt::format(make_wrap_format(tinfo, TRANSFER_NOTHING), cvalue);
+      // exception
+      // in any case, this means the struct is not opaque
+      // so we have no known way to allocate or free
+      // (well, we could free a boxed GType but not allocate)
+      // so we will really leave it up to the caller
+      // and only allocate in case of a GValue or a "plain struct" case
+      // (if non-optional)
+      // (which is already tricky if custom setup/free needed after all)
+      std::string deref;
       if (!as_param) {
+        // make pname point to a local variable
+        def.pre_call.push_back(fmt::format("{} {}", paramtype, cvar));
+        def.pre_call.push_back(fmt::format("auto {} = &{}", pname, cvar));
+        // which is then returned
+        auto output = cvar;
         def.cpp_outputs.push_back({paramtype, output});
-      } else {
-        auto prefix = pinfo.optional ? fmt::format("if ({}) *", pname) : "";
-        def.post_call.push_back(
-            fmt::format("{}{} = {}", prefix, pname, output));
+        deref = "*";
+      } else if (pinfo.optional) {
+        deref = "*";
       }
+      if (!pinfo.optional) {
+        // this should only really do something for GValue or c-boxed
+        // no deref check needed here, as it is ok in either case
+        def.pre_call.push_back(
+            fmt::format("detail::allocate({}{})", deref, pname));
+      }
+      def.pre_call.push_back(fmt::format(
+          "static_assert(sizeof({}) == sizeof(*({}{}).gobj_()), \"\")",
+          tinfo.dtype, deref, pname));
+      auto cvalue =
+          fmt::format("({}*) ({}{}).gobj_()", tinfo.dtype, deref, pname);
+      def.c_call[param_no] =
+          deref.size() ? fmt::format("{} ? {} : nullptr", pname, cvalue)
+                       : cvalue;
+      // no additional post-call
+      // (already done above in case of return value)
       return defaultable;
     }
 

@@ -256,11 +256,16 @@ test_trait()
   static_assert(!traits::is_bitfield<CppEnum>::value, "");
   static_assert(traits::is_bitfield<CppFlags>::value, "");
 
-  static_assert(!traits::unset_wrapper<int>::value, "");
-  static_assert(traits::unset_wrapper<GValue>::value, "");
-
   static_assert(
       std::is_pointer<GLib::DestroyNotify::cfunction_type>::value, "");
+
+  static_assert(!detail::allocator<int>::value, "");
+  static_assert(detail::allocator<GObject_::Value>::value, "");
+  static_assert(detail::allocator<GBoxedExample>::value, "");
+
+  static_assert(traits::is_type_complete<GBExample>::value, "");
+  struct BlackBox;
+  static_assert(!traits::is_type_complete<BlackBox>::value, "");
 }
 
 // test helper

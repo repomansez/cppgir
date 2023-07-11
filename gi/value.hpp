@@ -376,13 +376,6 @@ transform_value(const GValue *val)
 
 namespace repository
 {
-// above helper can serve as local var unset cleaner
-template<>
-struct declare_unset_subclass_of<GValue>
-{
-  typedef detail::Value type;
-};
-
 namespace GObject
 {
 // hand-crafted Value wrapper with an interface as it would be generated
@@ -396,7 +389,7 @@ public:
   static GType get_type_() G_GNUC_CONST { return G_TYPE_VALUE; }
 
   // hybrid GBoxed/CBoxed
-  void allocate()
+  void allocate_()
   {
     if (this->data_)
       return;
@@ -407,7 +400,7 @@ public:
   }
 
   // convenience
-  Value() { allocate(); }
+  Value() { allocate_(); }
 
   // allow non-explicit use for convenient calling
   // but avoid copy/move construct use
@@ -416,7 +409,7 @@ public:
           typename std::remove_reference<T>::type>::value>::type * = nullptr>
   Value(T &&t)
   {
-    allocate();
+    allocate_();
     init<T>(std::forward<T>(t));
   }
 

@@ -123,11 +123,6 @@ template<typename T>
 struct is_bitfield : public std::false_type
 {};
 
-// type member should specify a subclass of T with suitable cleanup destructor
-template<typename T>
-struct declare_unset_subclass_of
-{};
-
 } // namespace repository
 
 namespace traits
@@ -140,6 +135,15 @@ struct if_valid_type
 
 template<typename T, typename U = void>
 struct is_valid_type : public std::true_type
+{};
+
+template<typename, typename = void>
+struct is_type_complete : public std::false_type
+{};
+
+template<typename T>
+struct is_type_complete<T, typename if_valid_type<decltype(sizeof(T))>::type>
+    : public std::true_type
 {};
 
 template<typename T>
@@ -296,22 +300,6 @@ template<typename T>
 struct cpptype<T, typename std::enable_if<std::is_fundamental<T>::value>::type>
 {
   typedef T type;
-};
-
-template<typename T, typename Enable = void>
-struct unset_wrapper : public std::false_type
-{
-  typedef T type;
-};
-
-template<typename T>
-struct unset_wrapper<T,
-    typename std::enable_if<std::is_base_of<T,
-        typename repository::declare_unset_subclass_of<
-            typename std::decay<T>::type>::type>::value>::type>
-    : public std::true_type
-{
-  typedef typename repository::declare_unset_subclass_of<T>::type type;
 };
 
 } // namespace traits
