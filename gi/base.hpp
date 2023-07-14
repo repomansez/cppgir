@@ -132,6 +132,16 @@ struct declare_unset_subclass_of
 
 namespace traits
 {
+template<typename T, typename U = void>
+struct if_valid_type
+{
+  typedef U type;
+};
+
+template<typename T, typename U = void>
+struct is_valid_type : public std::true_type
+{};
+
 template<typename T>
 using is_cboxed =
     typename std::conditional<std::is_base_of<detail::CBoxed, T>::value,
@@ -177,16 +187,6 @@ template<typename T>
 using is_plain = typename std::conditional<traits::is_basic<T>::value ||
                                                std::is_enum<T>::value,
     std::true_type, std::false_type>::type;
-
-template<typename T, typename U = void>
-struct if_valid_type
-{
-  typedef U type;
-};
-
-template<typename T, typename U = void>
-struct is_valid_type : public std::true_type
-{};
 
 template<typename T, typename Enable = void>
 struct has_ctype_member : public std::false_type
