@@ -293,6 +293,29 @@ public:
   }
 };
 
+// not used in the above, but serves as a subclass example
+class ChattyBin : public Gst::impl::BinImpl
+{
+public:
+#if 0
+  // this part is only needed if there is some conflict
+  // (among members of class and/or interfaces)
+  // otherwise it should be auto-detected
+  struct DefinitionData
+  {
+    GI_DEFINES_MEMBER(BinClassDef, add_element, true)
+  };
+#endif
+
+  ChattyBin() : Gst::impl::BinImpl(this) {}
+
+  bool add_element_(Gst::Element element) noexcept override
+  {
+    say("adding element " + element.name_() + '\n');
+    return Gst::impl::BinImpl::add_element_(element);
+  }
+};
+
 int
 main(int argc, char **argv)
 {

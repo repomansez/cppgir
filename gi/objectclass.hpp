@@ -1,6 +1,32 @@
 #ifndef GI_OBJECTCLASS_HPP
 #define GI_OBJECTCLASS_HPP
 
+/**
+ * The purposes of the code and classes here is to perform registration of
+ * a new GType type for a custom class that (suitably) inherits from these.
+ * Setting up a new GType involves registration of a new type (and its signals
+ * and properties).  This involves potentially custom overridden implementations
+ * of the parent class(es) (C-style virtual) methods (= entries in class
+ * structure) and likewise so for the interfaces.  For either of the latter
+ * cases, pointers to wrapper functions are inserted in the class/interface
+ * struct, that will in turn call generated C++ virtual methods
+ * (which have presumably been overridden by the custom subclass).
+ *
+ * The tricky part in the above is that GType/C methods are "optional",
+ * in that an entry in a class/interface struct can be left as NULL,
+ * and it is a common pattern for calling code to check for such
+ * (rather than unconditionally calling).  To preserve such behaviour,
+ * an entry in a class/interface struct should only be "routed" to a
+ * C++ virtual method if the custom SubClass actually has a definition for it.
+ * The approach below tries to detect this (basically by checking if
+ * SubClass::method is a different type than Base::method).  But that might
+ * fail (with compilation errors due to overload resolution failure), so there
+ * is also a system to manually specify what is defined, e.g. whether the
+ * corresponding entry in the class/interface struct should be filled
+ * for the SubClass' generated GType.
+ *
+ */
+
 #include "callback.hpp"
 #include "object.hpp"
 
@@ -44,10 +70,10 @@ public:
   }
 
 protected:
-  typedef void (*interface_register_function)(GType class_type);
-  void request_interface(interface_register_function reg)
+  typedef void (*interface_register_function)(GType class_type, gpointer init);
+  void request_interface(interface_register_function reg, gpointer init)
   {
-    itfs.emplace_back(reg);
+    itfs.emplace_back(reg, init);
   }
 
   GType base_gtype()
@@ -59,7 +85,8 @@ protected:
   // owns 1 ref (possibly managed externally)
   GObject *gobject_;
   // additional type setup
-  using interface_inits_t = std::vector<interface_register_function>;
+  using interface_inits_t =
+      std::vector<std::pair<interface_register_function, gpointer>>;
   interface_inits_t itfs;
 };
 
@@ -70,13 +97,13 @@ protected:
 class InterfaceClass : public virtual ObjectBaseClass
 {
 protected:
-  static void add_interface(
-      GType class_type, GType itf_type, GInterfaceInitFunc itf_init)
+  static void add_interface(GType class_type, GType itf_type,
+      GInterfaceInitFunc itf_init, gpointer init_data)
   {
     GInterfaceInfo itf_info = {
         itf_init, // interface_init
         nullptr,  // interface_finalize
-        nullptr   // interface_data
+        init_data // interface_data
     };
 
     g_type_add_interface_static(class_type, itf_type, &itf_info);
@@ -89,13 +116,16 @@ class InterfaceImpl : public InterfaceDef, public InterfaceClass
   typedef typename InterfaceDef::instance_type instance_type_t;
 
 protected:
-  static void register_interface(GType class_type)
+  static void register_interface(GType class_type, gpointer init_data)
   {
     add_interface(class_type, InterfaceDef::instance_type::get_type_(),
-        InterfaceDef::interface_init);
+        InterfaceDef::interface_init, init_data);
   }
 
-  InterfaceImpl() { request_interface(InterfaceImpl::register_interface); }
+  InterfaceImpl(gpointer init_data = nullptr)
+  {
+    request_interface(InterfaceImpl::register_interface, init_data);
+  }
 
   // conversion to regular interface side
   instance_type_t interface_(gi::interface_tag<instance_type_t>)
@@ -135,7 +165,9 @@ protected:
 
   c_type gobj_() { return (c_type)this->gobject_; }
 
-  InterfaceClassImpl(GType klass) : klass_(klass) {}
+  InterfaceClassImpl(GType klass, gpointer itf_init_data = nullptr)
+      : InterfaceImpl(itf_init_data), klass_(klass)
+  {}
 };
 
 class ObjectClass;
@@ -152,6 +184,111 @@ object_data_quark()
 using repository::GObject::Object;
 using repository::GObject::ParamSpec;
 
+//// init data collection ////
+
+// a function pointer that serves as factory for the actual class_init data
+// (e.g. holds data on which methods have been overridden)
+// (void return to avoid function cast warning; returns real data otherwise)
+typedef void (*type_init_data_factory_t)();
+template<typename ClassDef, typename SubClass,
+    typename std::enable_if<std::is_same<SubClass, void>::value>::type * =
+        nullptr>
+type_init_data_factory_t
+make_type_init_data()
+{
+  return nullptr;
+}
+
+template<typename BaseDef, typename SubClass,
+    typename std::enable_if<!std::is_same<SubClass, void>::value>::type * =
+        nullptr>
+type_init_data_factory_t
+make_type_init_data()
+{
+  // hard cast; should return meaningful data
+  return (type_init_data_factory_t)&BaseDef::TypeInitData::template factory<
+      SubClass>;
+}
+
+// helper macro to obtain data from factory (if provided)
+#define GI_MEMBER_INIT_DATA(ClassType, factory) \
+  (factory ? ((ClassType(*)())(factory))() : ClassType());
+
+// in generated code;
+// each class/interface member (function) is assocated with a single type
+// base class for tagged boolean member types
+// (default to true for legacy case where no init data is captured from type)
+template<typename Tag>
+struct member_type
+{
+  bool value;
+  constexpr member_type(bool v = true) : value(v) {}
+  explicit operator bool() { return value; }
+};
+
+// combine manual Spec with code generated Default
+template<typename Spec, typename Default>
+struct Combine : public Spec, public Default
+{
+  using Default::has_definition;
+  using Spec::defines;
+  // dispatch from query signature to default if no manual specificiation
+  template<typename MemberType, typename SubClass>
+  constexpr static bool defines(const MemberType *m, const SubClass *cl)
+  {
+    return has_definition(m, cl);
+  };
+};
+
+template<typename SubClass, typename Default>
+using DefinitionData = Combine<typename SubClass::DefinitionData, Default>;
+
+// conflicts might arise between interfaces and/or class
+// generate some dummy check types to force failure
+#define GI_MEMBER_CHECK_CONFLICT(member) _check_member_conflict_##member
+
+// generated code tries to detect a defined member in SubClass as follows
+#define GI_MEMBER_DEFAULT_HAS_DEFINITION(BaseDef, member) \
+  template<typename SubClass> \
+  constexpr static bool has_definition(const member##_t *, const SubClass *) \
+  { \
+    /* the use of conflict type check is only to trigger a compiler error \
+     * if there is such a conflict \
+     * in that case, manual specification of definitions are needed \
+     * (which will then avoid this code path instantiation) \
+     * (type should never be void, so merely serves as dummy check) \
+     */ \
+    return std::is_void<typename SubClass::GI_MEMBER_CHECK_CONFLICT( \
+               member)>::value || \
+           !std::is_same<decltype(&BaseDef::member##_), \
+               decltype(&SubClass::member##_)>::value; \
+  }
+
+// helper macro used in generated code
+#define GI_MEMBER_DEFINE(BaseDef, member) \
+  struct member##_tag; \
+  using member##_t = detail::member_type<member##_tag>; \
+  member##_t member; \
+  GI_MEMBER_DEFAULT_HAS_DEFINITION(BaseDef, member)
+
+// the automated way might/will fail in case of overload resolution failure
+// (due to member conflicts with interfaces)
+// so the following can be used to specify definition situation
+// should be used in an inner struct DefinitionData in the SubClass
+#define GI_DEFINES_MEMBER(BaseDef, member, _defines) \
+  template<typename SubClass> \
+  constexpr static bool defines( \
+      const BaseDef::TypeInitData::member##_t *, const SubClass *) \
+  { \
+    return _defines; \
+  }
+
+// uses function overload on all of the above to determine
+// if member of DefData is defined/overridden in SubClass
+// (and should then be registered in the class/interface struct)
+#define GI_MEMBER_HAS_DEFINITION(SubClass, DefData, member) \
+  DefData::defines((member##_t *)(nullptr), (SubClass *)(nullptr))
+
 //// class setup ////
 
 typedef std::map<std::string, std::pair<PropertyBase *, ParamSpec>> properties;
@@ -164,11 +301,18 @@ class ObjectClass : public virtual ObjectBaseClass
 public:
   typedef gi::repository::GObject::Object instance_type;
   typedef GObjectClass class_type;
+  // above init code refers to this inner type unconditionally
+  // so arrange for a fallback in baseclass
+  struct DefinitionData
+  {
+    constexpr static bool defines(...) { return false; }
+  };
 
 protected:
   struct ClassInitNode
   {
     GClassInitFunc self;
+    type_init_data_factory_t class_init_data_factory;
     const ClassInitNode *child;
   };
 
@@ -185,7 +329,8 @@ private:
     return result;
   }
 
-  typedef std::vector<GClassInitFunc> class_inits_t;
+  typedef std::vector<std::pair<GClassInitFunc, type_init_data_factory_t>>
+      class_inits_t;
   struct class_data_t
   {
     std::unique_ptr<class_inits_t> class_inits;
@@ -197,8 +342,11 @@ private:
   {
     std::unique_ptr<class_data_t> data((class_data_t *)class_data);
 
+    // class_init below is called with top-level class_data,
+    // others (= code generated) with their own
     for (auto &&ci : *data->class_inits)
-      ci(g_class, class_data);
+      ci.first(
+          g_class, ci.first == &class_init ? class_data : gpointer(ci.second));
   }
 
   static void class_init(gpointer g_class, gpointer class_data)
@@ -235,7 +383,7 @@ private:
     std::unique_ptr<class_inits_t> class_inits(new class_inits_t());
     auto node = &init_node;
     while (node) {
-      class_inits->push_back(node->self);
+      class_inits->push_back({node->self, node->class_init_data_factory});
       node = node->child;
     }
 
@@ -267,7 +415,7 @@ private:
 
     // handle interfaces
     for (auto &&itf : itfs)
-      itf(custom_type);
+      itf.first(custom_type, itf.second);
 
     return custom_type;
   }
@@ -277,8 +425,8 @@ private:
       const repository::GObject::construct_params &params,
       const properties &props)
   {
-    GType gtype =
-        register_type(parent, klassname, {class_init, node}, itfs, props);
+    GType gtype = register_type(
+        parent, klassname, {class_init, nullptr, node}, itfs, props);
     itfs.clear();
     // create and link object instance
     GObject *obj = gobject_ = (GObject *)Object::new_(gtype, params);
@@ -300,6 +448,14 @@ private:
 
 protected:
   ObjectClass(GType parent, const std::string &klassname,
+      const ClassInitNode &node,
+      const repository::GObject::construct_params &params,
+      const properties &props)
+  {
+    init(parent, klassname, &node, params, props);
+  }
+
+  ObjectClass(const void *, GType parent, const std::string &klassname,
       const ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
@@ -332,6 +488,15 @@ public:
       const repository::GObject::construct_params &params = {},
       const properties &props = {})
   {
+    init(instance_type::get_type_(), ti.name(), nullptr, params, props);
+  }
+
+  template<typename SubClass>
+  ObjectClass(const SubClass *,
+      const repository::GObject::construct_params &params = {},
+      const properties &props = {})
+  {
+    const auto &ti = typeid(SubClass);
     init(instance_type::get_type_(), ti.name(), nullptr, params, props);
   }
 
@@ -374,7 +539,7 @@ protected:
       const properties &props = {})
       : Interfaces(instance_type_t::get_type_())...,
         BaseClass(instance_type_t::get_type_(), ti.name(),
-            {&ClassDef::class_init, nullptr}, params, props)
+            {&ClassDef::class_init, nullptr, nullptr}, params, props)
   {}
 
   // constructor for inner inheritance chain
@@ -383,7 +548,33 @@ protected:
       const repository::GObject::construct_params &params,
       const properties &props)
       : Interfaces(instance_type_t::get_type_())...,
-        BaseClass(base, klassname, {ClassDef::class_init, &node}, params, props)
+        BaseClass(base, klassname, {&ClassDef::class_init, nullptr, &node},
+            params, props)
+  {}
+
+  // as above, new style
+  // constructor to be used by custom subclass
+  template<typename SubClass>
+  ClassTemplate(const SubClass *sub,
+      const repository::GObject::construct_params &params = {},
+      const properties &props = {})
+      : Interfaces(instance_type_t::get_type_(),
+            gpointer(make_type_init_data<Interfaces, SubClass>()))...,
+        BaseClass(sub, instance_type_t::get_type_(), typeid(SubClass).name(),
+            {&ClassDef::class_init, make_type_init_data<ClassDef, SubClass>(),
+                nullptr},
+            params, props)
+  {}
+
+  // constructor for inner inheritance chain
+  template<typename SubClass>
+  ClassTemplate(const SubClass *sub, GType base, const std::string &klassname,
+      const ObjectClass::ClassInitNode &node,
+      const repository::GObject::construct_params &params,
+      const properties &props)
+      : Interfaces(instance_type_t::get_type_())...,
+        BaseClass(sub, base, klassname, {&ClassDef::class_init, nullptr, &node},
+            params, props)
   {}
 
 public:
@@ -419,6 +610,16 @@ protected:
           repository::GObject::construct_params{},
       const properties &props = properties{})
       : ClassT(ti, params, props)
+  { // link object ptrs (untracked by ObjectBase)
+    this->data_ = this->gobject_;
+  }
+
+  template<typename SubClass>
+  ObjectImpl(const SubClass *sub,
+      const repository::GObject::construct_params &params =
+          repository::GObject::construct_params{},
+      const properties &props = properties{})
+      : ClassT(sub, params, props)
   { // link object ptrs (untracked by ObjectBase)
     this->data_ = this->gobject_;
   }

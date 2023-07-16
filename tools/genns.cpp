@@ -599,6 +599,9 @@ public:
 typedef {1} instance_type;
 typedef {2} {3}_type;
 
+{6}
+struct TypeInitData;
+
 protected:
 {5} ~{0}() = default;
 static {5} void {3}_init (gpointer {3}_struct, gpointer );
@@ -609,7 +612,28 @@ static {5} void {3}_init (gpointer {3}_struct, gpointer );
 )|";
 
     std::string kind = interface ? "interface" : "class";
-    auto klassnamedef = class_info.ti.cpptype + "Def";
+    const auto klassnamedef = class_info.ti.cpptype + "Def";
+    // used for interfaces
+    const std::string suffix_class_impl = "ClassImpl";
+    const auto klassname =
+        class_info.ti.cpptype + (interface ? suffix_class_impl : "");
+
+    // conflict check and type init lists
+    std::string conflict_check, type_init, type_init_calc;
+    conflict_check.reserve(1024);
+    type_init.reserve(1024);
+    type_init_calc.reserve(1024);
+    std::string calc_indent = indent + indent;
+    for (auto &&method : methods) {
+      auto &&n = method.first;
+      conflict_check +=
+          fmt::format("using GI_MEMBER_CHECK_CONFLICT({}) = self;\n", n);
+      type_init +=
+          fmt::format("{}GI_MEMBER_DEFINE({}, {})\n", indent, klassname, n);
+      type_init_calc +=
+          fmt::format("{}{}GI_MEMBER_HAS_DEFINITION(SubClass, DefData, {})",
+              type_init_calc.empty() ? "" : ",\n", calc_indent, n);
+    }
 
     // (note that e.g. xlib cases prefix might not help, or ns interference)
     // drop inline mark on pure virtual interface functions;
@@ -618,15 +642,18 @@ static {5} void {3}_init (gpointer {3}_struct, gpointer );
     static const std::regex re_inline(GI_INLINE + ' ', std::regex::optimize);
     out_decl << fmt::format(def_templ, klassnamedef, qualify(name, TYPE_OBJECT),
         class_info.ti.dtype, kind, std::regex_replace(decl, re_inline, ""),
-        GI_INLINE);
+        GI_INLINE, conflict_check);
     if (interface)
       out_decl << fmt::format("using {}Impl = detail::InterfaceImpl<{}>;", name,
                       klassnamedef)
                << std::endl;
 
+    // avoid ambiguous unqualified name lookup of friend class below
+    // (as the scopes of parent classes are involved then as well)
     auto class_templ = R"|(
 class {0}: public {1}
 {{
+friend class internal::{4};
 typedef {0} self;
 typedef {1} super;
 
@@ -664,7 +691,6 @@ protected:
       return result;
     };
 
-    const std::string suffix_class_impl = "ClassImpl";
     // collect interface types and helper types
     std::ostringstream oss_types;
     std::vector<std::string> itfs;
@@ -688,8 +714,6 @@ protected:
                         implqualify(parent_class_info.ti.cpptype),
                         itfs.size() ? ", " : "",
                         boost::algorithm::join(itfs, ", "));
-    auto klassname =
-        class_info.ti.cpptype + (interface ? suffix_class_impl : "");
     static const std::regex re_virtual("virtual ", std::regex::optimize);
     static const std::regex re_pure("= 0", std::regex::optimize);
     auto idecl = std::regex_replace(decl, re_virtual, "");
@@ -697,7 +721,28 @@ protected:
     // add macro for optional warning suppression
     if (!interface)
       out_decl << GI_CLASS_IMPL_BEGIN << std::endl << std::endl;
-    out_decl << fmt::format(class_templ, klassname, superclass, extra, idecl);
+    out_decl << fmt::format(
+        class_templ, klassname, superclass, extra, idecl, klassnamedef);
+
+    // type init
+    // at this later stage as it contains template definitions
+    // that refer to the above class
+    auto type_init_templ = R"|(
+struct {0}::TypeInitData
+{{
+{1}
+template<typename SubClass>
+constexpr static TypeInitData factory()
+{{
+  {3}using DefData = detail::DefinitionData<SubClass, TypeInitData>;
+  return {{
+{2}
+  }};
+}}
+}};
+)|";
+    out_decl << fmt::format(type_init_templ, klassnamedef, type_init,
+        type_init_calc, methods.empty() ? "// " : "");
     // end internal ns
     ns_decl.pop(1);
 
@@ -718,13 +763,19 @@ protected:
 
     auto &ctype = class_info.ti.dtype;
     out_impl << fmt::format(
-        "void {}::{}_init (gpointer {}_struct, gpointer )\n{{\n", klassnamedef,
-        kind, kind);
+        "void {}::{}_init (gpointer {}_struct, gpointer factory)\n{{\n",
+        klassnamedef, kind, kind);
     out_impl << indent
              << fmt::format(
                     "{} *methods = ({} *) {}_struct;\n", ctype, ctype, kind);
     // avoid warning if no methods
     out_impl << indent << "(void) methods;" << std::endl << std::endl;
+    // init data from factory
+    out_impl
+        << indent
+        << "auto init_data = GI_MEMBER_INIT_DATA(TypeInitData, factory);\n";
+    out_impl << indent << "(void) init_data;" << std::endl << std::endl;
+
     for (auto &&method : methods) {
       auto &&n = method.first;
       auto &&def = method.second;
@@ -739,12 +790,14 @@ protected:
         transfers.emplace_back(get_transfer_parameter(t, true));
       // add a hard cast to deal with const differences (e.g. string vs
       // const char*)
-      out_impl << indent
-               << fmt::format("methods->{} = (decltype (methods->{})) "
-                              "detail::method_wrapper<self, {}, "
-                              "{}>::wrapper<&self::{}_>;",
-                      n, n, sig, boost::algorithm::join(transfers, ", "), n)
-               << std::endl;
+      out_impl
+          << indent
+          << fmt::format(
+                 "if (init_data.{0}) methods->{0} = (decltype (methods->{0})) "
+                 "detail::method_wrapper<self, {1}, "
+                 "{2}>::wrapper<&self::{0}_>;",
+                 n, sig, boost::algorithm::join(transfers, ", "))
+          << std::endl;
     }
     out_impl << "}" << std::endl << std::endl;
 

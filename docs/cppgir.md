@@ -124,16 +124,34 @@ class TreeViewFilterWindow : public Gtk::impl::WindowImpl
 {
   // ...
 public:
-  TreeViewFilterWindow () : Gtk::impl::WindowImpl (typeid (*this))
+  // Assume (hypothetically) that Window also implements FakeInterface
+  // with a set_focus method, then a compilation failure will be triggered (as
+  // it can no longer be detected whether set_focus is defined in this class).
+  // Then the following inner struct is needed to resolve so manually;
+  struct DefinitionData
+  {
+    // the last parameter specifies whether the method is defined
+    // (which may well be false in all class/interface cases if not defined)
+    GI_DEFINES_MEMBER(WindowClassDef, set_focus, true)
+    GI_DEFINES_MEMBER(FakeInterfaceDef, set_focus, false)
+  };
+
+TreeViewFilterWindow () : Gtk::impl::WindowImpl (this)
   {
     // ...
+  }
+
+  void set_focus_ (Gtk::Widget focus) noexcept override
+  {
   }
 };
 ```
 Parent (class or interface) methods can then be overridden or implemented
 in the usual way by simply defining them in the subclass.  It is also possible
 to define custom signal and properties in the subclass, as illustrated in the
-`gobject.cpp` example.
+`gobject.cpp` example.  As mentioned, the inner `DefinitionData` struct in the
+above fragment is usually not needed, but only in case of conflict/duplication
+of class/interface member(s).
 
 Since this is considered an optional feature, the `impl` parts are not generated
 by default, but only if the `--class` option is specified.

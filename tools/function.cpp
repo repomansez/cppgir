@@ -994,12 +994,18 @@ public:
       // prevent calling NULL in case of vmethod
       // (i.e. Subclass::method != Superclass::method)
       if (kind == EL_VIRTUAL_METHOD) {
-        // FIXME ?? it is unfortunate that the superclass has NULL in
-        // this entry whereas the subclass had to fill in something to
-        // allow for vmethod override
-        // so as long as the user sub-subclass does not override the default
-        // virtual method, the return value here is a bit nasty and
-        // hoping for the best
+        // FIXME in the new approach the class/interface struct entry
+        // is only filled if really needed, so it preserves the superclass
+        // (unless needed) whether that is NULL or otherwise.
+        // In particular, this fallback implementation should not get called
+        // (which we could enforce if the new approach becomes the only one).
+        // It might still get explicitly called, but then it should first be
+        // checked whether the struct entry is non-NULL (as typically done
+        // by C code).  So, even in that case, we should not hit the situation
+        // below that is forced to return some default value
+        // (and that could also be enforced in future).
+        // So, eventually, the nasty default return should not apply at runtime.
+        // Until then, hoping for the best
         // (though *mm does no better here) ...
         auto retexp = fmt::format(
             "return {};", cpp_ret == CPP_VOID ? EMPTY : cpp_ret + "{}");

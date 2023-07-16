@@ -38,6 +38,7 @@ struct _GICppExampleClass
 
   /* virtual method */
   int (*vmethod)(GICppExample *, int a, int b);
+  int (*cmethod)(GICppExample *, int a, int b);
 };
 
 enum {
@@ -75,6 +76,7 @@ struct _GICppExampleInterface
 
   /* virtual method */
   int (*vmethod)(GICppExampleItf *, int a);
+  int (*imethod)(GICppExampleItf *, int a);
 };
 
 GType gi_cpp_example_interface_get_type();

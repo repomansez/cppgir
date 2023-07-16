@@ -1017,17 +1017,18 @@ public:
   typedef ExampleInterface instance_type;
   typedef GICppExampleInterface interface_type;
 
+  using GI_MEMBER_CHECK_CONFLICT(vmethod) = self;
+  using GI_MEMBER_CHECK_CONFLICT(imethod) = self;
+
+  struct TypeInitData;
+
 protected:
   ~ExampleInterfaceDef() = default;
 
-  static void interface_init(gpointer iface, gpointer /*data*/)
-  {
-    auto itf = (interface_type *)(iface);
-    itf->vmethod = gi::detail::method_wrapper<self, int (*)(int),
-        transfer_full_t, transfer_none_t>::wrapper<&self::vmethod_>;
-  }
+  static void interface_init(gpointer iface, gpointer /*data*/);
 
   virtual int vmethod_(int a) = 0;
+  virtual int imethod_(int a) = 0;
 };
 
 using ExampleInterfaceImpl = gi::detail::InterfaceImpl<ExampleInterfaceDef>;
@@ -1035,6 +1036,7 @@ using ExampleInterfaceImpl = gi::detail::InterfaceImpl<ExampleInterfaceDef>;
 class ExampleInterfaceClassImpl
     : public gi::detail::InterfaceClassImpl<ExampleInterfaceImpl>
 {
+  friend class ExampleInterfaceDef;
   typedef ExampleInterfaceImpl self;
   typedef gi::detail::InterfaceClassImpl<ExampleInterfaceImpl> super;
 
@@ -1046,7 +1048,41 @@ protected:
     auto _struct = get_struct_();
     return _struct->vmethod(this->gobj_(), a);
   }
+
+  int imethod_(int a) override
+  {
+    auto _struct = get_struct_();
+    return _struct->imethod(this->gobj_(), a);
+  }
 };
+
+struct ExampleInterfaceDef::TypeInitData
+{
+  GI_MEMBER_DEFINE(ExampleInterfaceClassImpl, vmethod)
+  GI_MEMBER_DEFINE(ExampleInterfaceClassImpl, imethod)
+
+  template<typename SubClass>
+  constexpr static TypeInitData factory()
+  {
+    using DefData = detail::DefinitionData<SubClass, TypeInitData>;
+    return {GI_MEMBER_HAS_DEFINITION(SubClass, DefData, vmethod),
+        GI_MEMBER_HAS_DEFINITION(SubClass, DefData, imethod)};
+  }
+};
+
+void
+ExampleInterfaceDef::interface_init(gpointer iface, gpointer data)
+{
+  auto init_data = GI_MEMBER_INIT_DATA(TypeInitData, data);
+  auto itf = (interface_type *)(iface);
+
+  if (init_data.vmethod)
+    itf->vmethod = gi::detail::method_wrapper<self, int (*)(int),
+        transfer_full_t, transfer_none_t>::wrapper<&self::vmethod_>;
+  if (init_data.imethod)
+    itf->imethod = gi::detail::method_wrapper<self, int (*)(int),
+        transfer_full_t, transfer_none_t>::wrapper<&self::imethod_>;
+}
 
 // PropertyInterface
 class PropertyInterface : public gi::InterfaceBase
@@ -1095,19 +1131,18 @@ public:
   typedef Derived instance_type;
   typedef GICppExampleClass class_type;
 
+  struct TypeInitData;
+
+  using GI_MEMBER_CHECK_CONFLICT(vmethod) = self;
+  using GI_MEMBER_CHECK_CONFLICT(cmethod) = self;
+
 protected:
   ~DerivedClassDef() = default;
 
-  static void class_init(gpointer g_class, gpointer /*class_data*/)
-  {
-    GICppExampleClass *klass = (GICppExampleClass *)g_class;
-
-    klass->vmethod =
-        gi::detail::method_wrapper<self, int (*)(int, int), transfer_full_t,
-            transfer_none_t, transfer_none_t>::wrapper<&self::vmethod_>;
-  }
+  static void class_init(gpointer g_class, gpointer class_data_factory);
 
   virtual int vmethod_(int a, int b) = 0;
+  virtual int cmethod_(int a, int b) = 0;
 };
 
 GI_CLASS_IMPL_BEGIN
@@ -1116,6 +1151,7 @@ class DerivedClass
     : public gi::detail::ClassTemplate<DerivedClassDef,
           GObject_::impl::internal::ObjectClass, ExampleInterfaceClassImpl>
 {
+  friend class DerivedClassDef;
   typedef DerivedClass self;
   typedef gi::detail::ClassTemplate<DerivedClassDef,
       GObject_::impl::internal::ObjectClass, ExampleInterfaceClassImpl>
@@ -1132,12 +1168,48 @@ private:
 protected:
   using super::super;
 
-  virtual int vmethod_(int a, int b)
+  virtual int vmethod_(int a, int b) override
   {
     auto _struct = get_struct_();
     return _struct->vmethod(gobj_(), a, b);
   }
+
+  virtual int cmethod_(int a, int b) override
+  {
+    auto _struct = get_struct_();
+    return _struct->cmethod(gobj_(), a, b);
+  }
 };
+
+struct DerivedClassDef::TypeInitData
+{
+  GI_MEMBER_DEFINE(DerivedClass, vmethod)
+  GI_MEMBER_DEFINE(DerivedClass, cmethod)
+
+  template<typename SubClass>
+  constexpr static TypeInitData factory()
+  {
+    using DefData = detail::DefinitionData<SubClass, TypeInitData>;
+    return {GI_MEMBER_HAS_DEFINITION(SubClass, DefData, vmethod),
+        GI_MEMBER_HAS_DEFINITION(SubClass, DefData, cmethod)};
+  }
+};
+
+void
+DerivedClassDef::class_init(gpointer g_class, gpointer class_data_factory)
+{
+  auto class_data = GI_MEMBER_INIT_DATA(TypeInitData, class_data_factory);
+  GICppExampleClass *klass = (GICppExampleClass *)g_class;
+
+  if (class_data.vmethod)
+    klass->vmethod =
+        gi::detail::method_wrapper<self, int (*)(int, int), transfer_full_t,
+            transfer_none_t, transfer_none_t>::wrapper<&self::vmethod_>;
+  if (class_data.cmethod)
+    klass->cmethod =
+        gi::detail::method_wrapper<self, int (*)(int, int), transfer_full_t,
+            transfer_none_t, transfer_none_t>::wrapper<&self::cmethod_>;
+}
 
 GI_CLASS_IMPL_END
 
@@ -1164,12 +1236,29 @@ public:
 class UserDerived : public DerivedImpl
 {
 public:
+  // possible conflict for vmethod
+  // so we specify the override situation explicity
+  struct DefinitionData
+  {
+    GI_DEFINES_MEMBER(DerivedClassDef, vmethod, true)
+    GI_DEFINES_MEMBER(ExampleInterfaceDef, vmethod, true)
+  };
+
   UserDerived()
-      : DerivedImpl(typeid(UserDerived)),
-        prop_int_set(
-            this, "prop_int_set", "prop_int_set", "prop_int_set", 0, 10, 0),
+      : DerivedImpl(this), prop_int_set(this, "prop_int_set", "prop_int_set",
+                               "prop_int_set", 0, 10, 0),
         prop_bool_override(this, NAME_PRESENT)
-  {}
+  {
+    // check detection of method definitions
+    constexpr auto class_def =
+        DerivedClassDef::TypeInitData::factory<UserDerived>();
+    static_assert(class_def.vmethod.value, "");
+    static_assert(!class_def.cmethod.value, "");
+    constexpr auto itf_def =
+        ExampleInterfaceDef::TypeInitData::factory<UserDerived>();
+    static_assert(itf_def.vmethod.value, "");
+    static_assert(!itf_def.imethod.value, "");
+  }
 
   int vmethod_(int a, int b) override { return a * b; }
 
@@ -1181,6 +1270,42 @@ public:
 
   custom_property<int> prop_int_set;
   custom_property<bool> prop_bool_override;
+};
+
+class UserDerived2 : public DerivedImpl
+{
+public:
+  // possible conflict for vmethod
+  // so we specify the override situation explicity
+  struct DefinitionData
+  {
+    GI_DEFINES_MEMBER(DerivedClassDef, vmethod, true)
+    GI_DEFINES_MEMBER(ExampleInterfaceDef, vmethod, false)
+  };
+
+  UserDerived2() : DerivedImpl(this)
+  {
+    // check detection of method definitions
+    constexpr auto x = DerivedClassDef::TypeInitData::factory<UserDerived2>();
+    static_assert(x.vmethod.value, "");
+    static_assert(x.cmethod.value, "");
+    constexpr auto itf_def =
+        ExampleInterfaceDef::TypeInitData::factory<UserDerived2>();
+    static_assert(!itf_def.vmethod.value, "");
+    static_assert(itf_def.imethod.value, "");
+  }
+
+  int vmethod_(int a, int b) override { return a * b; }
+
+  int cmethod_(int a, int b) override { return a * b; }
+
+  int imethod_(int a) override { return 5 * a; }
+};
+
+class OldUserDerived : public DerivedImpl
+{
+public:
+  OldUserDerived() : DerivedImpl(typeid(*this)) {}
 };
 
 static const int DEFAULT_PROP_INT = 7;
@@ -1203,6 +1328,7 @@ public:
   {}
 
   int vmethod_(int a) override { return 5 * a; }
+  int imethod_(int a) override { return 7 * a; }
 
   gi::signal<void(Object, int)> signal_demo_;
   gi::property<int> prop_itf_int;
@@ -1224,11 +1350,17 @@ test_impl()
     auto klass =
         G_TYPE_INSTANCE_GET_CLASS(u.gobj_(), u.gobj_type(), GICppExampleClass);
     assert(klass->vmethod(u.gobj_(), 2, 3) == 6);
+    // no cmethod
+    assert(!klass->cmethod);
     // interface
     assert(u.pivmethod(4) == 6);
     auto iface = G_TYPE_INSTANCE_GET_INTERFACE(
         u.gobj_(), ExampleInterface::get_type_(), GICppExampleInterface);
     assert(iface->vmethod((GICppExampleItf *)u.gobj_(), 4) == 8);
+    assert(!iface->imethod);
+    // implemented here
+    UserDerived2 w;
+    assert(w.imethod_(2) == 10);
     // compilation check
     assert(u.gobj_klass()->vmethod);
     { // check custom property (on a non-Object derived class)
