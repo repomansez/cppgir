@@ -1040,7 +1040,20 @@ public:
       std::vector<std::string> c_decl;
     };
     signature sig_ctype, sig_ptype;
+    // as above, but now each entry contains a comment annotation
+    signature annotations;
     std::map<int, int> array_sizes;
+
+    // collect flags into a comment to append to parameter name in declaration
+    auto annotate_parameter = [](const FunctionParameter &p) -> std::string {
+      if ((p.tinfo.flags & TYPE_VALUE) || p.tinfo.cpptype == CPP_VOID)
+        return {};
+      auto dir =
+          (p.direction.find(DIR_OUT) != p.direction.npos) ? p.direction : "";
+      return fmt::format(" /*{}{}{}{}{}*/", p.transfer, dir,
+          p.optional ? ",opt" : "", p.nullable ? ",nullable" : "",
+          p.callerallocates ? ",ca" : "");
+    };
 
     for (auto &p : paraminfo) {
       try {
@@ -1048,11 +1061,14 @@ public:
         assert(pinfo.name.size() || pinfo.direction == DIR_RETURN);
         assert(pinfo.transfer.size());
         assert(pinfo.direction.size());
+        auto annotation = annotate_parameter(pinfo);
         // c signature
         if (p.first == INDEX_RETURN) {
           sig_ctype.c_ret = pinfo.tinfo.ctype;
+          annotations.c_ret = annotation;
         } else {
           sig_ctype.c_decl.push_back(pinfo.tinfo.ctype + " " + pinfo.name);
+          annotations.c_decl.push_back(annotation);
         }
         auto flags = pinfo.tinfo.flags;
         // also sanity checks
@@ -1162,16 +1178,26 @@ public:
 
     // we collected enough info so far to reconstruct original declaration
     auto make_declaration = [&](bool def, const std::string name,
-                                const signature &sig) {
+                                const signature &sig,
+                                const signature *append = nullptr) {
       auto c_sig_fmt = !def ? "{} {} ({})" : "typedef {} (*{}) ({})";
-      return fmt::format(
-          c_sig_fmt, sig.c_ret, name, boost::algorithm::join(sig.c_decl, ", "));
+      const signature *actual = &sig;
+      signature combined;
+      if (append && sig.c_decl.size() == append->c_decl.size()) {
+        combined.c_ret = sig.c_ret + append->c_ret;
+        for (std::size_t i = 0; i < sig.c_decl.size(); ++i)
+          combined.c_decl.push_back(sig.c_decl[i] + append->c_decl[i]);
+        actual = &combined;
+      }
+      return fmt::format(c_sig_fmt, actual->c_ret, name,
+          boost::algorithm::join(actual->c_decl, ", "));
     };
 
     if (kind != EL_SIGNAL) {
       // dump both parsed and derived
       for (auto &sig : {sig_ctype, sig_ptype}) {
-        auto c_sig = make_declaration(kind == EL_CALLBACK, func.c_id, sig);
+        auto c_sig =
+            make_declaration(kind == EL_CALLBACK, func.c_id, sig, &annotations);
         oss_decl << "// " << c_sig << ";" << std::endl;
         oss_impl << "// " << c_sig << ";" << std::endl;
       }
