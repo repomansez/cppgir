@@ -1172,11 +1172,12 @@ public:
         // also sanity checks
         if (pinfo.direction == DIR_RETURN) {
           // moreover, transfer none for callback return can only mean
-          // floating and so is a bit nasty and is only handled for
-          // GObject see also e.g.
+          // floating and so is a bit nasty, see also e.g.
           // https://bugzilla.gnome.org/show_bug.cgi?id=693393)
+          // so is only handled for GObject and boxed _Ref case
           if (callee && (flags & TYPE_CLASS) &&
-              pinfo.transfer != TRANSFER_FULL && !(flags & TYPE_OBJECT))
+              pinfo.transfer != TRANSFER_FULL &&
+              !(flags & (TYPE_OBJECT | TYPE_BOXED)))
             throw skip("invalid callback return transfer " + pinfo.transfer);
           if (callee && (flags & TYPE_CONTAINER))
             throw skip("container return not supported");
