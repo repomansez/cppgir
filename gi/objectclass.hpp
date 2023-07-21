@@ -674,6 +674,33 @@ public:
   }
 };
 
+// simplified special case for plain/raw fallback with no wrapping/transfer
+// (pick std::nullptr_t for specialization to represent absence of transfer)
+template<typename C, typename R, typename... Args>
+struct method_wrapper<C, R (*)(Args...), std::nullptr_t>
+{
+private:
+  typedef R (C::*member_type)(Args...);
+
+public:
+  template<member_type m>
+  static R wrapper(
+      typename traits::ctype<typename C::instance_type>::type p, Args... args)
+  {
+    ObjectClass *oc = ObjectClass::instance((GObject *)p);
+    C *c = dynamic_cast<C *>(oc);
+    if (!oc) {
+      // connection already severed by heap destruction
+      // use refptr instead of stack allocation if this is a problem
+      g_error("missing object");
+    } else if (!c) {
+      // on our way to crash anyway
+      g_error("wrong object type");
+    }
+    return ((c)->*(m))(std::forward<Args>(args)...);
+  }
+};
+
 //// property handling ////
 
 class PropertyBase

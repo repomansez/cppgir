@@ -213,7 +213,8 @@ endif ()
 add_custom_command(OUTPUT ${GENERATED_DIR}
     COMMENT "Generating wrapper code for: ${EXAMPLE_NS}"
     DEPENDS cppgir
-    COMMAND cppgir --class --ignore ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
+    COMMAND cppgir --class --class-full
+        --ignore ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
         ${GENERATED_ARGS} --output ${GENERATED_DIR} ${EXAMPLE_NS}
     COMMAND cmake -E touch_nocreate ${GENERATED_DIR}
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR})

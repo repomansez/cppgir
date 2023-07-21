@@ -31,9 +31,10 @@ GeneratorBase::parse_typeinfo(
 }
 
 GeneratorBase::ArgInfo
-GeneratorBase::parse_arginfo(const pt::ptree &node) const
+GeneratorBase::parse_arginfo(const pt::ptree &node, ArgInfo *routput) const
 {
-  ArgInfo result;
+  ArgInfo lresult;
+  ArgInfo &result = routput ? *routput : lresult;
 
   const pt::ptree *pntype;
   std::string kind;

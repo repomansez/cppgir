@@ -13,6 +13,8 @@ struct GeneratorOptions
   std::string rootdir;
   // generate implementation classes
   bool classimpl;
+  // generate fallback methods (for class implementation)
+  bool classfull;
   // use expected<> return iso exception throwing
   bool expected;
 };
@@ -66,7 +68,10 @@ public:
 
   void parse_typeinfo(const std::string &girname, TypeInfo &result) const;
 
-  ArgInfo parse_arginfo(const pt::ptree &node) const;
+  // if routput != nullptr, also place result in output
+  // (possibly a partial one if exception is thrown)
+  ArgInfo parse_arginfo(
+      const pt::ptree &node, ArgInfo *routput = nullptr) const;
 
   static std::string make_ctype(
       const ArgInfo &info, const std::string &direction, bool callerallocates);

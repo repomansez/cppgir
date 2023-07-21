@@ -154,7 +154,17 @@ above fragment is usually not needed, but only in case of conflict/duplication
 of class/interface member(s).
 
 Since this is considered an optional feature, the `impl` parts are not generated
-by default, but only if the `--class` option is specified.
+by default, but only if the `--class` option is specified.  Since the virtual
+methods share some similarities with callbacks they are also subject to some
+limitations (see corresponding section).  As such, it may happen that some
+virtual methods do not have a wrapper.  If the `--class-full` option is
+specified, then a passthrough virtual method (with C signature as-is) is then
+generated instead, which can then be overridden and implemented as a fallback.
+So the custom type registration (that happens behind the scenes) can then still
+be used, albeit at the expense of dealing with a plain C signature and types
+(which is similar to directly calling a C function as a fallback if no wrapper
+function was generated for some reason).
+
 
 ### CODE LAYOUT AND BUILD SETUP
 

@@ -1209,6 +1209,9 @@ DerivedClassDef::class_init(gpointer g_class, gpointer class_data_factory)
     klass->cmethod =
         gi::detail::method_wrapper<self, int (*)(int, int), transfer_full_t,
             transfer_none_t, transfer_none_t>::wrapper<&self::cmethod_>;
+  // local compile check
+  (void)gi::detail::method_wrapper<self, int (*)(int, int),
+      std::nullptr_t>::wrapper<&self::cmethod_>;
 }
 
 GI_CLASS_IMPL_END

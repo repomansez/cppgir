@@ -163,6 +163,7 @@ main(int argc, char *argv[])
   auto fpath_gen_suppress = wrap(getenv("GI_GEN_SUPPRESSION"));
   auto output_dir = wrap(getenv("GI_OUTPUT"));
   int doclass = getnumber("GI_CLASS");
+  int dofullclass = getnumber("GI_CLASS_FULL");
   int use_expected = getnumber("GI_EXPECTED");
 
   auto gir_path = wrap(getenv("GI_GIR_PATH"));
@@ -171,6 +172,7 @@ main(int argc, char *argv[])
   // then consider options
   const char *const OP_HELP = "help";
   const char *const OP_CLASS = "class";
+  const char *const OP_CLASS_FULL = "class-full";
   const char *const OP_EXPECTED = "expected";
   po::options_description desc("Supported options");
   std::vector<std::string> girs, ignore_files, suppress_files;
@@ -189,6 +191,7 @@ main(int argc, char *argv[])
     ("gir-path", po::value<std::string>(&gir_path_op),
         "colon separated GIR search path")
     (OP_CLASS, "generate class implementation")
+    (OP_CLASS_FULL, "generate fallback class methods")
     (OP_EXPECTED, "use expected<> return rather than exception");
   // clang-format on
 
@@ -220,6 +223,7 @@ main(int argc, char *argv[])
     _loglevel = (Log)debug_level;
 
   doclass |= vm.count(OP_CLASS);
+  dofullclass |= vm.count(OP_CLASS_FULL);
   use_expected |= vm.count(OP_EXPECTED);
 
   std::vector<std::string> girdirs;
@@ -288,6 +292,7 @@ main(int argc, char *argv[])
   GeneratorOptions options;
   options.rootdir = output_dir;
   options.classimpl = doclass;
+  options.classfull = dofullclass;
   options.expected = use_expected;
 
   logger(Log::INFO, "generating to directory {}", options.rootdir);

@@ -779,25 +779,33 @@ constexpr static TypeInitData factory()
     for (auto &&method : methods) {
       auto &&n = method.first;
       auto &&def = method.second;
-      std::vector<std::string> transfers, args;
+      std::vector<std::string> args, transfers;
       for (auto &&arg : def.cpp_decl)
         args.push_back(arg.second);
       auto cpp_return =
           def.cpp_outputs.size() ? def.cpp_outputs[0].type : CPP_VOID;
       auto sig = fmt::format(
           "{} (*) ({})", cpp_return, boost::algorithm::join(args, ", "));
-      for (auto &&t : def.transfers)
-        transfers.emplace_back(get_transfer_parameter(t, true));
+      std::string transferargs, precheck;
+      if (def.transfers.empty()) {
+        // only arrange to call the raw methods
+        // if new-style detection (or explicit specification) is in place
+        precheck = " && factory";
+        transferargs = "std::nullptr_t";
+      } else {
+        for (auto &&t : def.transfers)
+          transfers.emplace_back(get_transfer_parameter(t, true));
+        transferargs = boost::algorithm::join(transfers, ", ");
+      }
       // add a hard cast to deal with const differences (e.g. string vs
       // const char*)
-      out_impl
-          << indent
-          << fmt::format(
-                 "if (init_data.{0}) methods->{0} = (decltype (methods->{0})) "
-                 "detail::method_wrapper<self, {1}, "
-                 "{2}>::wrapper<&self::{0}_>;",
-                 n, sig, boost::algorithm::join(transfers, ", "))
-          << std::endl;
+      out_impl << indent
+               << fmt::format("if (init_data.{0}{3}) methods->{0} = (decltype "
+                              "(methods->{0})) "
+                              "detail::method_wrapper<self, {1}, "
+                              "{2}>::wrapper<&self::{0}_>;",
+                      n, sig, transferargs, precheck)
+               << std::endl;
     }
     out_impl << "}" << std::endl << std::endl;
 

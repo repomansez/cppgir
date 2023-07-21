@@ -150,14 +150,15 @@ public:
 
   void collect_param(const pt::ptree::value_type &n, int &param_no)
   {
-    Parameter pinfo;
-    pinfo.name = unreserve(get_name(n.second), false);
-    pinfo.tinfo = parse_arginfo(n.second);
-    check_ctype(pinfo.tinfo);
     // instance parameter not in cpp signature
     auto &el = n.first;
-    pinfo.instance = (el == EL_INSTANCE_PARAMETER);
-    param_no += pinfo.instance ? 0 : 1;
+    bool instance = (el == EL_INSTANCE_PARAMETER);
+    param_no += instance ? 0 : 1;
+    // directly parse into target
+    // so we always have minimal attributes for raw fallback
+    auto &pinfo = paraminfo[param_no];
+    pinfo.instance = instance;
+    pinfo.name = unreserve(get_name(n.second), false);
     // gather a bunch of attributes
     pinfo.direction = get_attribute(n.second, AT_DIRECTION, DIR_IN);
     pinfo.transfer = get_attribute(n.second, AT_TRANSFER);
@@ -166,11 +167,12 @@ public:
     pinfo.callerallocates =
         get_attribute<int>(n.second, AT_CALLER_ALLOCATES, 0);
     pinfo.scope = get_attribute(n.second, AT_SCOPE, "");
-    check_ctype(pinfo.tinfo);
     bool allownone = get_attribute<bool>(n.second, AT_ALLOW_NONE, 0);
     pinfo.optional = allownone || get_attribute<bool>(n.second, AT_OPTIONAL, 0);
     pinfo.nullable = allownone || get_attribute<bool>(n.second, AT_NULLABLE, 0);
-    paraminfo.emplace(std::move(param_no), std::move(pinfo));
+    // might fail
+    parse_arginfo(n.second, &pinfo.tinfo);
+    check_ctype(pinfo.tinfo);
   }
 
   void collect_node(const pt::ptree::value_type &entry)
@@ -198,20 +200,22 @@ public:
     }
 
     try {
-      // return value
-      auto pinfo = Parameter();
       auto &ret = node.get_child(EL_RETURN);
-      pinfo.tinfo = parse_arginfo(ret);
+      // return value
+      // always try to read minimal info (e.g. ctype)
+      // as it might be needed for method fallback
+      auto &pinfo = paraminfo[INDEX_RETURN];
+      pinfo.direction = DIR_RETURN;
+      // best effort for now, see also below
+      pinfo.transfer = get_attribute(ret, AT_TRANSFER, TRANSFER_FULL);
+      parse_arginfo(ret, &pinfo.tinfo);
       // override constructor to return class instance
       if (kind == EL_CONSTRUCTOR)
         parse_typeinfo(klasstype, pinfo.tinfo);
       check_ctype(pinfo.tinfo);
-      pinfo.direction = DIR_RETURN;
       pinfo.transfer = pinfo.tinfo.cpptype == CPP_VOID
                            ? TRANSFER_FULL
                            : get_attribute(ret, AT_TRANSFER);
-      // ok if made it here
-      paraminfo[INDEX_RETURN] = std::move(pinfo);
     } catch (skip &ex) {
       handle_skip(ex);
     }
@@ -1224,23 +1228,71 @@ public:
     // special index where no real parameter is expected
     const int INDEX_USER = std::numeric_limits<int>::max() / 2;
 
-    auto make_definition = [&](Options options) {
+    auto make_definition = [&](Options options, bool fallback = false) {
       logger(Log::LOG, "generating {} with except {}, output {}, nullable {}",
           func.c_id, (int)options.except, (int)options.output,
           (int)options.nullable);
       FunctionDefinition def;
       def.c_callee = func.functionexp;
 
+      if (fallback) {
+        sig_ctype = signature{};
+        logger(Log::INFO, "method {} creating fallback", name);
+        // generate virtual method with original C signature as-is
+        // however, do qualify/scope type names to avoid mixup with ns etc
+        auto ctype = [](const FunctionParameter &pinfo) {
+          if (pinfo.ptype.find(GI_SCOPE) == 0)
+            return GI_SCOPE + pinfo.tinfo.ctype;
+          return pinfo.tinfo.ctype;
+        };
+        for (const auto &p : paraminfo) {
+          auto &pinfo = p.second;
+          track_dependency(deps, pinfo.tinfo);
+          if (pinfo.instance) {
+            sig_ctype.c_decl.push_back(ctype(pinfo));
+            def.c_call[p.first] = "gobj_()";
+          } else if (pinfo.direction == DIR_RETURN) {
+            sig_ctype.c_ret = ctype(pinfo);
+            if (pinfo.tinfo.cpptype == CPP_VOID) {
+              def.ret_format = "{}";
+            } else {
+              // assign return to var
+              auto outvar = "result_";
+              def.ret_format = fmt::format("auto {} = {{}}", outvar);
+              def.cpp_outputs.push_back({ctype(pinfo), outvar});
+            }
+          } else {
+            sig_ctype.c_decl.push_back(ctype(pinfo));
+            def.cpp_decl[p.first] = ctype(pinfo) + " " + pinfo.name;
+            def.c_call[p.first] = pinfo.name;
+          }
+        }
+        // also consider optional GError
+        if (func.throws) {
+          const int LAST = 100;
+          const std::string evar = "error_";
+          auto &p = def.cpp_decl[LAST] = "::GError **" + evar;
+          def.c_call[LAST] = evar;
+          sig_ctype.c_decl.push_back(p);
+        }
+        // commit/specify that a method def was made
+        def.name = name;
+      }
+
       {
         // enforce deduced function signature by cast
         // i.e. type cast to deduced function type
         std::string call_wrap_t = "call_wrap_t";
         std::string call_wrap_v = "call_wrap_v";
-        def.pre_call.push_back(make_declaration(true, call_wrap_t, sig_ptype));
+        def.pre_call.push_back(make_declaration(
+            true, call_wrap_t, fallback ? sig_ctype : sig_ptype));
         def.pre_call.push_back(fmt::format("{} {} = ({}) {}", call_wrap_t,
             call_wrap_v, call_wrap_t, def.c_callee));
         def.c_callee = call_wrap_v;
       }
+
+      if (fallback)
+        return def;
 
       // process parameters from last to first
       // that way we can track whether it is possible to specify a default
@@ -1366,7 +1418,7 @@ public:
               errors.push_back("not a callback since no user_data");
 
             if (check_errors())
-              return std::move(def);
+              goto exit;
 
             // duplicate could happen for a special boxed output
             // which is never returned in a tuple
@@ -1392,6 +1444,17 @@ public:
           }
         }
       }
+    }
+
+  exit:
+    // generate a raw fallback virtual method upon failure
+    if (ctx.options.classfull && def.name.empty() &&
+        kind == EL_VIRTUAL_METHOD) {
+      Options options(
+          opt_except::NOEXCEPT, opt_output::PARAM, opt_nullable::PRESENT);
+      def = make_definition(options, true);
+      if (def.name.size())
+        make_function(options, def, name);
     }
 
     return std::move(def);
