@@ -75,10 +75,24 @@ struct FunctionGenerator : public GeneratorBase
   // collects generated declaration and implementation
   std::ostringstream oss_decl, oss_impl;
 
-  struct FunctionData : public FunctionDefinition
+  using FunctionData = FunctionDefinition;
+
+  struct FunctionDataExtended : public FunctionDefinition
   {
     // (indexed as above)
     std::vector<decltype(cpp_decl)::mapped_type> cpp_decl_unfolded;
+
+    FunctionDataExtended() = default;
+
+    FunctionDataExtended(FunctionDefinition odef)
+        : FunctionDefinition(std::move(odef))
+    {
+      auto &def = *this;
+      // process decl map into plain list
+      def.cpp_decl_unfolded.clear();
+      for (auto &&e : def.cpp_decl)
+        def.cpp_decl_unfolded.emplace_back(e.second);
+    }
   };
 
 public:
@@ -897,8 +911,8 @@ public:
     return boost::algorithm::join(temp, ", ");
   }
 
-  void make_function(
-      const Options &options, const FunctionData &def, const std::string &fname)
+  void make_function(const Options &options, const FunctionDataExtended &def,
+      const std::string &fname)
   {
     auto &name = func.name;
     // determine return type
@@ -1218,7 +1232,7 @@ public:
       logger(Log::LOG, "generating {} with except {}, output {}, nullable {}",
           func.c_id, (int)options.except, (int)options.output,
           (int)options.nullable);
-      FunctionData def;
+      FunctionDefinition def;
       def.c_callee = func.functionexp;
 
       {
@@ -1330,12 +1344,6 @@ public:
         default:
           break;
       }
-
-      // process decl map into plain list
-      def.cpp_decl_unfolded.clear();
-      for (auto &&e : def.cpp_decl)
-        def.cpp_decl_unfolded.emplace_back(e.second);
-
       return def;
     };
 
@@ -1346,7 +1354,7 @@ public:
 
     // pass over to produce cpp declarations and content
     // generate each option
-    FunctionData def;
+    FunctionDataExtended def;
     if (!check_errors()) {
       for (auto &&output : do_output) {
         for (auto &&except : do_except) {
