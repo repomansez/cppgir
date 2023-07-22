@@ -5,7 +5,7 @@ endif ()
 if (POLICY CMP0069)
     cmake_policy(SET CMP0069 NEW)
 endif ()
-project(cppgir VERSION 0.1.0)
+project(cppgir VERSION 1.0.0)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -397,7 +397,7 @@ include(CMakePackageConfigHelpers)
 write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/cmake/${CONFIG_VERSION_NAME}"
     VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMinorVersion
+    COMPATIBILITY SameMajorVersion
     ARCH_INDEPENDENT
 )
 

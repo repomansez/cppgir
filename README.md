@@ -45,8 +45,8 @@ at generation time.
 
 ## Release numbering and API stability
 
-The generated code for an even-numbered minor version should be (compile) API
-stable.  If the minor version turns odd, then a cycle/series of incompatible
+The generated code for an even-numbered major version should be (compile) API
+stable.  If the major version turns odd, then a cycle/series of incompatible
 changes may occur, which after actual practice and time can then become
 the next even stable version.
 
