@@ -1021,8 +1021,8 @@ public:
         // So, eventually, the nasty default return should not apply at runtime.
         // Until then, hoping for the best
         // (though *mm does no better here) ...
-        auto retexp = fmt::format(
-            "return {};", cpp_ret == CPP_VOID ? EMPTY : cpp_ret + "{}");
+        auto retexp =
+            fmt::format("return {};", cpp_ret == CPP_VOID ? EMPTY : "{}");
         retexp = fmt::format("if (!{}) {}", func.functionexp, retexp);
         oss_impl << indent << retexp << std::endl;
       }
