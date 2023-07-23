@@ -284,9 +284,9 @@ public:
     auto it = paraminfo.find(closure);
     if (it == paraminfo.end())
       throw skip("callback has invalid closure parameter");
-    auto ctype = it->second.tinfo.ctype;
-    if (get_pointer_depth(ctype) != 1)
-      throw skip("invalid callback closure parameter type " + ctype);
+    const auto &cctype = it->second.ptype;
+    if (get_pointer_depth(cctype) != 1)
+      throw skip("invalid callback closure parameter type " + cctype);
     // if async method, there is at least 1 async scope callback
     // if call also supports another callback, it could in principle
     // have any valid scope, but quite likely it has no "sane" scope,
@@ -353,8 +353,6 @@ public:
               cbw_pname, pname, pname, pscope));
       // track wrapper for potential use below
       // (may have to take ownership of another callback wrapper)
-      // NOTE ctype could have been set to ptype by this time
-      // (ptype = normalized parsed form by this time (see make_ctype)
       const auto &ctype = pinfo.tinfo.ctype;
       if (scope == SCOPE_ASYNC &&
           ctype.find("AsyncReadyCallback") != ctype.npos &&
@@ -389,7 +387,7 @@ public:
     auto flags = pinfo.tinfo.flags;
     auto &pname = pinfo.name;
     auto &cpptype = pinfo.tinfo.cpptype;
-    auto &ctype = pinfo.tinfo.ctype;
+    auto &ctype = pinfo.ptype;
     auto &transfer = pinfo.transfer;
     auto &tinfo = pinfo.tinfo;
 
@@ -442,7 +440,7 @@ public:
             "const std::vector<{}> & {}", tinfo.first.cpptype, pname);
         auto ltype =
             (flags & TYPE_LIST)
-                ? tinfo.ctype.substr(0, tinfo.ctype.size() - 1)
+                ? ctype.substr(0, ctype.size() - 1)
                 : fmt::format("traits::ctype<{}>::type", tinfo.first.cpptype);
         std::string termination;
         if (!(flags & TYPE_LIST))
@@ -527,7 +525,7 @@ public:
       // check sanity
       assert(flags & TYPE_CLASS);
       // method is const if it can operate on a const C struct
-      const_method = is_const(pinfo.tinfo.ctype);
+      const_method = is_const(pinfo.ptype);
       def.c_call[param_no] = "gobj_()";
       // NOTE transfer != NOTHING might be a silly case (e.g. _unref)
       // or a useful one (such as some _merge cases)
@@ -629,7 +627,7 @@ public:
         def.pre_call.push_back(fmt::format(
             "typedef traits::ctype<{}>::type {}", tname_cpp, tname_c));
         def.pre_call.push_back(fmt::format("{} *{}", tname_c, outvar));
-        def.c_call[param_no] = fmt::format("({}) &{}", tinfo.ctype, outvar);
+        def.c_call[param_no] = fmt::format("({}) &{}", pinfo.ptype, outvar);
       } else {
         // assign return to var
         def.ret_format = fmt::format("auto {} = {{}}", outvar);
@@ -686,7 +684,7 @@ public:
   {
     auto pname = pinfo.name;
     auto &tinfo = pinfo.tinfo;
-    auto &ctype = tinfo.ctype;
+    auto &ctype = pinfo.ptype;
     int flags = tinfo.flags;
     auto &transfer = pinfo.transfer;
     bool inout = pinfo.direction == DIR_INOUT;
@@ -792,7 +790,7 @@ public:
     if (ctype[ctype.size() - 1] != GI_PTR)
       throw skip(pname + "; inconsistent pointer type");
     // adjust type
-    otinfo.ctype = ctype.substr(0, ctype.size() - 1);
+    opinfo.ptype = ctype.substr(0, ctype.size() - 1);
 
     // optionally init the temp variable using input (if such)
     std::string init(" {}");
@@ -813,7 +811,7 @@ public:
     }
 
     // always same precall, but slight variation for pointer/ref
-    def.pre_call.push_back(otinfo.ctype + " " + outvar + init);
+    def.pre_call.push_back(opinfo.ptype + " " + outvar + init);
     auto call = std::string("&") + outvar;
     def.c_call[param_no] =
         optional ? fmt::format("{} ? {} : nullptr", pname, call) : call;
@@ -832,8 +830,8 @@ public:
 
   // process info to construct function
   // returns defaultable status
-  bool process_param(int param_no, Parameter &pinfo, const Options &options,
-      FunctionData &def, bool defaultable)
+  bool process_param(int param_no, const Parameter &pinfo,
+      const Options &options, FunctionData &def, bool defaultable)
   {
     auto &tinfo = pinfo.tinfo;
     auto ctype = tinfo.ctype;
@@ -851,8 +849,6 @@ public:
     if ((kind != EL_SIGNAL) && (argdepth != rpdepth))
       throw skip(fmt::format("inconsistent {} {} pointer depth ({} vs {})",
           pinfo.direction, pinfo.name, rpdepth, argdepth));
-    // now that has been checked, replace the declared type by deduced type
-    pinfo.tinfo.ctype = pinfo.ptype;
 
     // perhaps this param is part of another's one (e.g. callback)
     // processing various checks to bail out early
@@ -1332,7 +1328,7 @@ public:
           err.transfer = TRANSFER_FULL;
           err.name = "_error";
           parse_typeinfo("GLib.Error", err.tinfo);
-          err.tinfo.ctype = "GError**";
+          err.ptype = err.tinfo.ctype = "GError**";
           // process non-nullable to make sure there is no signature
           // ambiguity
           try {
