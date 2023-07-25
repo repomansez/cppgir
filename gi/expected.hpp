@@ -24,6 +24,13 @@ make_unexpected(GError *error)
   assert(error);
   return nonstd::make_unexpected(repository::GLib::Error(error));
 }
+
+inline nonstd::unexpected_type<repository::GLib::Error>
+make_unexpected(repository::GLib::Error error)
+{
+  assert(error);
+  return nonstd::make_unexpected(std::move(error));
+}
 } // namespace detail
 
 // no forwarding reference; T must be non-reference type
@@ -67,6 +74,16 @@ expect(T &&t)
 {
   return std::forward<T>(t);
 }
+
+template<typename T>
+struct rv
+{
+#if GI_DL && GI_EXPECTED
+  using type = gi::result<T>;
+#else
+  using type = T;
+#endif
+};
 
 } // namespace gi
 

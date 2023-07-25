@@ -50,6 +50,11 @@ concepts used in the following descriptions.
   Use an error return type based on [std::expected](http://wg21.link/p0323) proposal
   (as opposed to throwing exception).
 
+* `--dl`:
+  Use dlopen/dlsym to generate (most) calls rather than usual "direct" calls.
+  As such, a great many calls might then fail at runtime.  So, if combined
+  with `--expected` all those calls will use the above error return type.
+
 
 ## BACKGROUND
 
@@ -322,7 +327,7 @@ been set. The following environment variables are considered, and have the same
 meaning as the corresponding command-line option:
 
   `GI_DEBUG`, `GI_IGNORE`, `GI_SUPPRESSION`, `GI_GEN_SUPPRESSION`, `GI_OUTPUT`,
-  `GI_CLASS`, `GI_EXPECTED`, `GI_GIR_PATH`
+  `GI_CLASS`, `GI_EXPECTED`, `GI_DL`, `GI_GIR_PATH`
 
 In addition to the above, `GI_GIR` can specify a colon-separated lists of GIRs
 (specified as on command-line).  `XDG_DATA_DIRS` is also used as additional

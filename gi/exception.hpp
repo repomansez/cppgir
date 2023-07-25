@@ -152,6 +152,31 @@ check_error(GError *error)
     detail::try_throw(repository::GLib::Error(error));
 }
 
+namespace detail
+{
+inline repository::GLib::Error
+missing_symbol_error(const std::string &symbol)
+{
+  ::GQuark domain = g_quark_from_static_string("gi-error-quark");
+  auto error =
+      g_error_new(domain, 0, "could not find symbol %s", symbol.c_str());
+  return repository::GLib::Error(error);
+}
+} // namespace detail
+
+// exception specification is generated according to settings and situation
+// some derived code (e.g. overrides) may need to follow suit accordingly
+#if GI_EXPECTED
+// no exception if reported through expected
+#define GI_NOEXCEPT_DECL(nonthrowing) noexcept
+#elif GI_DL
+// otherwise, everything can start failing if resolved at runtime
+#define GI_NOEXCEPT_DECL(nonthrowing)
+#else
+// otherwise, depends on whether (wrapped) function is (GError) throwing
+#define GI_NOEXCEPT_DECL(nonthrowing) noexcept(nonthrowing)
+#endif
+
 } // namespace gi
 
 #endif // GI_EXCEPTION_HPP

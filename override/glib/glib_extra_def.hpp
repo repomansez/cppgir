@@ -7,21 +7,23 @@ namespace repository
 {
 namespace GLib
 {
-GI_INLINE_DECL guint idle_add(GLib::SourceFunc function) noexcept;
+GI_INLINE_DECL gi::rv<guint>::type idle_add(GLib::SourceFunc function)
+    GI_NOEXCEPT_DECL(true);
 
-GI_INLINE_DECL guint idle_add_once(std::function<void()> function) noexcept;
+GI_INLINE_DECL gi::rv<guint>::type idle_add_once(std::function<void()> function)
+    GI_NOEXCEPT_DECL(true);
 
-GI_INLINE_DECL guint timeout_add_seconds(
-    guint interval, GLib::SourceFunc function) noexcept;
+GI_INLINE_DECL gi::rv<guint>::type timeout_add_seconds(
+    guint interval, GLib::SourceFunc function) GI_NOEXCEPT_DECL(true);
 
-GI_INLINE_DECL guint timeout_add_seconds_once(
-    guint interval, std::function<void()> function) noexcept;
+GI_INLINE_DECL gi::rv<guint>::type timeout_add_seconds_once(
+    guint interval, std::function<void()> function) GI_NOEXCEPT_DECL(true);
 
-GI_INLINE_DECL guint timeout_add(
-    guint interval, GLib::SourceFunc function) noexcept;
+GI_INLINE_DECL gi::rv<guint>::type timeout_add(
+    guint interval, GLib::SourceFunc function) GI_NOEXCEPT_DECL(true);
 
-GI_INLINE_DECL guint timeout_add_once(
-    guint interval, std::function<void()> function) noexcept;
+GI_INLINE_DECL gi::rv<guint>::type timeout_add_once(
+    guint interval, std::function<void()> function) GI_NOEXCEPT_DECL(true);
 
 // connection helpers
 namespace internal

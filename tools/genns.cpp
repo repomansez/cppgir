@@ -3,7 +3,9 @@
 #include "function.hpp"
 #include "genbase.hpp"
 
+#include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/join.hpp>
+#include <boost/algorithm/string/split.hpp>
 #include <boost/format.hpp>
 
 #include <boost/property_tree/xml_parser.hpp>
@@ -1194,6 +1196,32 @@ public:
     }
   }
 
+  const char *process_libs()
+  {
+    // also find needed shared libraries in case of dlopen
+    auto sl = get_attribute(tree_, AT_SHARED_LIBRARY, "");
+    std::vector<std::string> shlibs, qshlibs;
+    boost::split(shlibs, sl, boost::is_any_of(","));
+    for (auto &l : shlibs)
+      if (l.size())
+        qshlibs.push_back(fmt::format("\"{}\"", l));
+
+    auto h_libs = "_libs.hpp";
+    File libs(ns, h_libs);
+
+    auto libs_templ = R"|(
+namespace internal {{
+
+GI_INLINE_DECL std::vector<const char*> _libs()
+{{ return {{{0}}}; }}
+
+}} // internal
+)|";
+    libs << fmt::format(libs_templ, boost::join(qshlibs, ","));
+
+    return h_libs;
+  }
+
 public:
   std::string process_tree(const std::vector<std::string> &dep_headers)
   {
@@ -1201,6 +1229,9 @@ public:
     // set state for ns processing
     ctx.repo.set_ns(ns);
     File::set_root(ctx.options.rootdir);
+
+    // optionally process libs
+    auto h_libs = ctx.options.dl ? process_libs() : "";
 
     auto h_types = "_types.hpp";
     File types(ns, h_types);
@@ -1309,6 +1340,17 @@ public:
 
     // generate overall includes
     File nsh(ns, h_ns, false);
+    // enable dl load coding
+    if (h_libs && *h_libs) {
+      nsh << "#ifndef GI_DL" << std::endl;
+      nsh << "#define GI_DL 1" << std::endl << std::endl;
+      nsh << "#endif" << std::endl;
+    }
+    if (ctx.options.expected) {
+      nsh << "#ifndef GI_EXPECTED" << std::endl;
+      nsh << "#define GI_EXPECTED 1" << std::endl << std::endl;
+      nsh << "#endif" << std::endl;
+    }
     nsh << make_include("gi/gi.hpp", false) << std::endl;
     nsh << std::endl;
     // include gi deps
@@ -1381,6 +1423,9 @@ public:
     nsh_impl << std::endl;
     // warn disable begin
     nsh_impl << GI_DISABLE_DEPRECATED_WARN_BEGIN << std::endl;
+    nsh_impl << std::endl;
+    // lib helper for symbol load
+    nsh_impl << make_include(h_libs, true) << std::endl;
     nsh_impl << std::endl;
     // implementations
     for (auto &h : includes)

@@ -65,6 +65,7 @@ const std::string EL_ARRAY("array");
 const std::string EL_VARARGS("varargs");
 const std::string EL_IMPLEMENTS("implements");
 
+const std::string AT_SHARED_LIBRARY("shared-library");
 const std::string AT_DEPRECATED("deprecated");
 const std::string AT_INTROSPECTABLE("introspectable");
 const std::string AT_FOREIGN("foreign");

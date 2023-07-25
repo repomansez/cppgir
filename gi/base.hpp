@@ -36,6 +36,11 @@
 // required for generated code
 #include <tuple>
 
+#if GI_DL
+#include <dlfcn.h>
+#include <vector>
+#endif
+
 namespace gi
 {
 namespace detail
@@ -597,6 +602,29 @@ struct interface_tag
 {
   typedef Interface type;
 };
+
+#if GI_DL
+namespace detail
+{
+// dynamic load of symbol
+inline void *
+load_symbol(const std::vector<const char *> libs, const char *symbol)
+{
+  void *s = nullptr;
+  for (const auto &l : libs) {
+    auto h = dlopen(l, RTLD_LAZY | RTLD_GLOBAL | RTLD_NODELETE);
+    if (h) {
+      s = dlsym(h, symbol);
+      dlclose(h);
+      if (s)
+        break;
+    }
+  }
+  return s;
+}
+
+} // namespace detail
+#endif // GI_DL
 
 } // namespace gi
 

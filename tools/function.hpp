@@ -14,6 +14,9 @@ struct ElementFunction
   // expression defining function
   std::string functionexp;
   bool throws{};
+  // represents symbol in lib
+  // (which can be linked to or dlsym'ed)
+  bool lib_symbol{};
   std::string shadows;
 };
 

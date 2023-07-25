@@ -9,8 +9,8 @@ namespace GLib
 {
 namespace base
 {
-GLib::MainLoop
-MainLoopExtra::new_() noexcept
+gi::rv<GLib::MainLoop>::type
+MainLoopExtra::new_() GI_NOEXCEPT_DECL(true)
 {
   return super::new_(nullptr, false);
 }

@@ -13,6 +13,9 @@ static GLib::MainLoop loop;
 // so typically will throw here instead
 // (unless GError output is explicitly requested in call signature)
 
+// NOTE abundancy of gi::expect not generally needed;
+// only needed when using --dl and --expected
+
 static void
 on_reply(GObject_::Object ob, Gio::AsyncResult result)
 {
@@ -22,12 +25,14 @@ on_reply(GObject_::Object ob, Gio::AsyncResult result)
 
     auto call_result = gi::expect(connection.call_finish(result));
     // get single array child
-    auto names = call_result.get_child_value(0);
-    int count = names.n_children();
+    auto names = gi::expect(call_result.get_child_value(0));
+    int count = gi::expect(names.n_children());
 
     std::cout << count << " message bus names: " << std::endl;
     for (int i = 0; i < count; ++i)
-      std::cout << names.get_child_value(i).get_string(nullptr) << std::endl;
+      std::cout << gi::expect(
+                       gi::expect(names.get_child_value(i)).get_string(nullptr))
+                << std::endl;
   } catch (const GLib::Error &error) {
     std::cerr << "error: '" << error.what() << "'." << std::endl;
   }
@@ -49,6 +54,6 @@ main(int argc, char ** /*argv*/)
       "org.freedesktop.DBus", "ListNames", nullptr, nullptr,
       Gio::DBusCallFlags::NONE_, -1, nullptr, on_reply);
 
-  loop = GLib::MainLoop::new_();
+  loop = gi::expect(GLib::MainLoop::new_());
   loop.run();
 }

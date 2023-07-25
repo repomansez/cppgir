@@ -1148,6 +1148,8 @@ public:
       }
     }
 
+    // track if func has non-void return
+    bool has_return = false;
     // another pass to determine expected normalized parameter type
     // unfortunately some array length size parameters share annotation
     // with the array, so a caller-allocates out array lead to wrong ptr
@@ -1174,6 +1176,7 @@ public:
             make_ctype(pinfo.tinfo, pinfo.direction, pinfo.callerallocates);
         // collect deduced signature
         if (p.first == INDEX_RETURN) {
+          has_return = pinfo.tinfo.cpptype != CPP_VOID;
           sig_ptype.c_ret = pinfo.ptype;
         } else {
           sig_ptype.c_decl.push_back(pinfo.ptype + " " + pinfo.name);
@@ -1194,6 +1197,9 @@ public:
       do_except = {
           ctx.options.expected ? opt_except::EXPECTED : opt_except::THROW,
           opt_except::GERROR};
+    } else if (ctx.options.dl && func.lib_symbol) {
+      do_except = {
+          ctx.options.expected ? opt_except::EXPECTED : opt_except::THROW};
     }
 
     // we collected enough info so far to reconstruct original declaration
@@ -1227,6 +1233,8 @@ public:
 
     // special index where no real parameter is expected
     const int INDEX_USER = std::numeric_limits<int>::max() / 2;
+    // name for error return parameter
+    const static std::string ERROR_PARAM = "_error";
 
     auto make_definition = [&](Options options, bool fallback = false) {
       logger(Log::LOG, "generating {} with except {}, output {}, nullable {}",
@@ -1279,6 +1287,16 @@ public:
         def.name = name;
       }
 
+      // arrange for dynamic load if so requested
+      std::string symbol_name;
+      if (ctx.options.dl && func.lib_symbol) {
+        symbol_name = "_symbol_name";
+        def.pre_call.push_back(
+            fmt::format("const char *{} = \"{}\"", symbol_name, def.c_callee));
+        def.c_callee = fmt::format(
+            "detail::load_symbol(internal::_libs(), {})", symbol_name);
+      }
+
       {
         // enforce deduced function signature by cast
         // i.e. type cast to deduced function type
@@ -1289,6 +1307,34 @@ public:
         def.pre_call.push_back(fmt::format("{} {} = ({}) {}", call_wrap_t,
             call_wrap_v, call_wrap_t, def.c_callee));
         def.c_callee = call_wrap_v;
+        if (symbol_name.size()) {
+          std::string check_exp;
+          if (options.except == opt_except::EXPECTED) {
+            check_exp = fmt::format("if (!{}) "
+                                    "gi::detail::make_unexpected(gi::detail::"
+                                    "missing_symbol_error({}))",
+                call_wrap_v, symbol_name);
+          } else if (options.except == opt_except::THROW) {
+            check_exp = fmt::format(
+                "if (!{}) "
+                "gi::detail::try_throw(gi::detail::missing_symbol_error({}))",
+                call_wrap_v, symbol_name);
+          } else if (options.except == opt_except::GERROR) {
+            // this could potentially cover up quite some error
+            // (in case of null error parameter, but so be it ...)
+            check_exp = fmt::format(
+                "if (!{0}) {{"
+                "if ({2}) *{2} = gi::detail::missing_symbol_error({1}); "
+                "return {3}; "
+                "}}",
+                call_wrap_v, symbol_name, ERROR_PARAM, has_return ? "{}" : "");
+          } else {
+            // no other options should be possible
+            // (due to options arranged for above)
+            assert(false);
+          }
+          def.pre_call.push_back(check_exp);
+        }
       }
 
       if (fallback)
@@ -1361,6 +1407,9 @@ public:
       switch (options.except) {
         case opt_except::THROW:
         case opt_except::EXPECTED:
+          // could be here due to dl only
+          if (!func.throws)
+            break;
           def.pre_call.push_back("GError *error = NULL");
           def.c_call[def.c_call.size() + 10] = "&error";
           if (options.except == opt_except::THROW) {
@@ -1378,7 +1427,7 @@ public:
           err.optional = true;
           err.direction = DIR_OUT;
           err.transfer = TRANSFER_FULL;
-          err.name = "_error";
+          err.name = ERROR_PARAM;
           parse_typeinfo("GLib.Error", err.tinfo);
           err.ptype = err.tinfo.ctype = "GError**";
           // process non-nullable to make sure there is no signature
@@ -1545,6 +1594,8 @@ process_element_function(GeneratorContext &_ctx, const std::string _ns,
 
   func.throws = get_attribute<int>(node, AT_THROWS, 0);
   func.shadows = get_attribute(node, AT_SHADOWS, "");
+  func.lib_symbol =
+      (kind == EL_FUNCTION || kind == EL_METHOD || kind == EL_CONSTRUCTOR);
 
   FunctionGenerator gen(_ctx, _ns, func, klass, klasstype, deps);
   return gen.process(&entry, nullptr, out, impl);

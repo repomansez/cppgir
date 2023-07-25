@@ -14,7 +14,8 @@ class MainLoopExtra : public GI_GLIB_MAINLOOP_BASE
   typedef GI_GLIB_MAINLOOP_BASE super;
 
 public:
-  static GI_INLINE_DECL GLib::MainLoop new_() noexcept;
+  static GI_INLINE_DECL gi::rv<GLib::MainLoop>::type new_()
+      GI_NOEXCEPT_DECL(true);
 
 }; // class
 

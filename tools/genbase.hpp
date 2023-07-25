@@ -15,6 +15,8 @@ struct GeneratorOptions
   bool classimpl;
   // generate fallback methods (for class implementation)
   bool classfull;
+  // use dlopen/dlsym for generated call
+  bool dl;
   // use expected<> return iso exception throwing
   bool expected;
 };
