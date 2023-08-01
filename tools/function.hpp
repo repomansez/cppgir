@@ -3,6 +3,12 @@
 
 #include "genbase.hpp"
 
+#include <iosfwd>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
 struct ElementFunction
 {
   // type of function; method, etc
