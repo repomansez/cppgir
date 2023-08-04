@@ -68,6 +68,7 @@ target_compile_definitions(cppgir PRIVATE
     -DDEFAULT_IGNORE_FILE=${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE_PLATFORM})
 target_link_libraries(cppgir Boost::program_options ${FORMAT_LIBRARIES})
 set_property(TARGET cppgir PROPERTY CXX_STANDARD 17)
+add_executable(CppGir::cppgir ALIAS cppgir)
 
 add_library(gi INTERFACE)
 target_include_directories(gi INTERFACE
@@ -78,6 +79,7 @@ target_include_directories(gi INTERFACE
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}/gi>"
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}/override>"
 )
+add_library(CppGir::gi ALIAS gi)
 
 if (INTERNAL_EXPECTED)
     set(EXPECTED_LITE_INCLUDE "expected-lite/include")
@@ -278,10 +280,6 @@ elseif (BUILD_DOC)
     add_custom_target(manpages ALL DEPENDS cppgir.1)
 endif()
 
-# generator
-install(TARGETS cppgir
-    DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
-
 # headers
 install(DIRECTORY gi override
     DESTINATION ${CMAKE_INSTALL_FULL_INCLUDEDIR}/${PROJECT_NAME})
@@ -324,6 +322,14 @@ else ()
 endif ()
 set(TARGETS_EXPORT_NAME CppGirTargets)
 
+# generator
+set_property(TARGET cppgir
+    PROPERTY IMPORTED_LOCATION "${CMAKE_INSTALL_FULL_BINDIR}")
+install(TARGETS cppgir
+    DESTINATION ${CMAKE_INSTALL_FULL_BINDIR}
+    EXPORT "${TARGETS_EXPORT_NAME}")
+
+# headers
 install(TARGETS gi EXPORT "${TARGETS_EXPORT_NAME}")
 
 include(CMakePackageConfigHelpers)
