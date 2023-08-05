@@ -82,6 +82,16 @@ public:
     // again, if the guard is not desired; the following simply suffices
     if (false)
       bus.signal_message().connect(gi::mem_fun(&self::on_message, this));
+    // if the signal signature is somehow not supported
+    // then the following is a fallback manual method
+    // which still allows to use lambda (and such)
+    // and also provides some ownership management
+    if (false) {
+      auto h = [](GstBus *, GstMessage *) {
+        // dummy no-op
+      };
+      bus.connect_unchecked<void(GstBus *, GstMessage *)>("message", h);
+    }
 
     say("Setting pipeline to PAUSED ...");
     auto ret = playbin_.set_state(Gst::State::PAUSED_);
