@@ -46,6 +46,14 @@ concepts used in the following descriptions.
 * `--class`:
   Requests generation of implementation class code needed for subclassing.
 
+* `--class-full`:
+  Requests generation of a plain as-is C signature fall-back method for
+  an otherwise unsupported unwrapped method.  Only applicable if
+  `--class` is also specified.  It also requires use of the latest custom
+  subclass (signature) approach (see below for details on that),
+  as these plain methods are not "activated" in case of legacy approach
+  (for backwards compatibility).
+
 * `--expected`:
   Use an error return type based on [std::expected](http://wg21.link/p0323) proposal
   (as opposed to throwing exception).
