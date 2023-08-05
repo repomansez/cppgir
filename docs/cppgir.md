@@ -315,6 +315,8 @@ container (e.g. array) parameters are not supported.  This limitation
 is currently due to a plain-and-simple implementation of callback wrapping.
 Some additional work could remove these restrictions, though as it stands
 the simple approach likely covers most interesting cases.
+Note that both signals and virtual methods are somewhat similar to a callback
+and as such share similar limitations.
 
 **const handling.** In C++, this is a Bigger Thing. For instance, a simple
 'getter' should preferably be marked const. However, on the original C-side of
@@ -326,6 +328,25 @@ point in inventing any. Rather, the focus is simply on getting the proper
 function calls done along with automagic refcount and resource management (much
 as any runtime binding would do, with no regard for const whatsoever in that
 case).
+
+### WORKAROUNDS
+
+As C++ allows direct mixing/calls with C, there are usually some fallback
+workarounds when confronted with one of the limitations.  First of all,
+note that a C++ wrapper typically has e.g. a `gobj_()` method that
+provides the underlying C pointer/object.  Conversely, `gi::wrap` can be
+used to obtain a wrapper from a C pointer/object obtained by some means.
+With that in mind, the following are some workarounds;
+
+* function call;
+using/given the above, the C function can then (simply) be called directly
+
+* custom subclass virtual method;
+use `--class-full` to generate a virtual method with plain C signature
+
+* signal;
+use `Object::connect_unchecked` (see also `gst.cpp` example)
+
 
 ## ENVIRONMENT
 
