@@ -133,7 +133,7 @@ protected:
 template<typename G>
 class connectable;
 
-template<typename G>
+template<typename G, bool AUTODESTROY = false>
 class callback_wrapper;
 
 template<typename R, typename... Args>
@@ -187,9 +187,11 @@ private:
   std::shared_ptr<data> data_;
 };
 
-template<typename R, typename... Args>
-class callback_wrapper<R(Args...)>
+template<typename R, typename... Args, bool AUTODESTROY>
+class callback_wrapper<R(Args...), AUTODESTROY>
 {
+  typedef callback_wrapper self_type;
+
 public:
   template<typename T,
       typename Enable =
@@ -203,6 +205,7 @@ public:
   static R wrapper(Args... args, gpointer user_data)
   {
     auto t = reinterpret_cast<callback_wrapper *>(user_data);
+    std::unique_ptr<self_type> wt(AUTODESTROY ? t : nullptr);
     return t->_callback(args...);
   }
 
@@ -230,7 +233,6 @@ public:
     take_data(std::shared_ptr<T>(d));
   }
 
-protected:
   ~callback_wrapper()
   {
     // other shared ptr to data might be around (unlikely though)

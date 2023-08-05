@@ -392,6 +392,19 @@ public:
 
   // TODO the object variants ??
 
+  // in case of unsupported signal signature
+  // connect using a plain C signature without check/transform (wrap/unwrap)
+  template<typename F, typename Functor>
+  gulong connect_unchecked(
+      const std::string &signal, Functor &&f, GConnectFlags flags = {})
+  {
+    auto w = new detail::callback_wrapper<F>(std::forward<Functor>(f));
+    // mind gcc's -Wcast-function-type
+    return g_signal_connect_data(gobj_(), signal.c_str(),
+        (GCallback)&w->wrapper, w, (GClosureNotify)(GCallback)&w->destroy,
+        flags);
+  }
+
   void disconnect(gulong id) { g_signal_handler_disconnect(gobj_(), id); }
 
   template<typename R, typename... Args>
