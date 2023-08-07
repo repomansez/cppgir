@@ -68,6 +68,18 @@ die(const std::string &why)
   exit(2);
 }
 
+// merely a static compile check on nullable string
+// (as this example is compile in C++17 mode)
+inline void
+compile_check()
+{
+  gi::optional<std::string> hostname;
+  static_assert(std::is_same<gi::optional<std::string>,
+                    std::optional<std::string>>::value,
+      "");
+  GLib::filename_from_uri("", &hostname);
+}
+
 int
 main(int argc, char **argv)
 {

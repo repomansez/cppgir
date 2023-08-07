@@ -162,6 +162,7 @@ if (GIO_FOUND AND PLAIN_API)
     add_executable(example-gio EXCLUDE_FROM_ALL examples/gio.cpp)
     target_compile_options(example-gio PRIVATE ${GIO_CFLAGS})
     target_link_libraries(example-gio PRIVATE ${GIO_LDFLAGS})
+    set_property(TARGET example-gio PROPERTY CXX_STANDARD 17)
 
     message(STATUS "adding Gio communication example")
     set(EXAMPLE_TARGETS ${EXAMPLE_TARGETS} example-gio)
@@ -239,7 +240,7 @@ endif ()
 add_custom_command(OUTPUT ${GENERATED_DIR}
     COMMENT "Generating wrapper code for: ${EXAMPLE_NS}"
     DEPENDS cppgir
-    COMMAND cppgir --class --class-full
+    COMMAND cppgir --class --class-full --optional
         --ignore ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
         ${GENERATED_ARGS} --output ${GENERATED_DIR} ${EXAMPLE_NS}
     COMMAND cmake -E touch_nocreate ${GENERATED_DIR}

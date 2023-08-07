@@ -19,6 +19,8 @@ struct GeneratorOptions
   bool dl;
   // use expected<> return iso exception throwing
   bool expected;
+  // use std::optional<> for nullable (string) output
+  bool optional;
 };
 
 struct GeneratorContext
@@ -80,8 +82,8 @@ public:
 
   void track_dependency(std::set<std::string> &deps, const ArgInfo &info) const;
 
-  static std::string make_wrap_format(const ArgInfo &info,
-      const std::string &transfer, const std::string &wrap = "direction_out");
+  static std::string make_wrap_format(
+      const ArgInfo &info, const std::string &transfer, bool nullable = false);
 
   static std::string get_transfer_parameter(
       const std::string &transfer, bool _type = false);

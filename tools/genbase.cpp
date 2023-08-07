@@ -187,13 +187,15 @@ GeneratorBase::check_suppression(const std::string &ns, const std::string &kind,
 
 std::string
 GeneratorBase::make_wrap_format(
-    const ArgInfo &info, const std::string &transfer, const std::string &wrap)
+    const ArgInfo &info, const std::string &transfer, bool nullable)
 {
   std::string fmts;
   auto format = "{}";
   if (info.flags & TYPE_CLASS) {
+    bool opt_string = (info.flags & TYPE_BASIC) && nullable;
     fmts = fmt::format(GI_NS_SCOPED + "wrap ({}, {}, {}::{})", format,
-        get_transfer_parameter(transfer), GI_NS, wrap);
+        get_transfer_parameter(transfer), GI_NS,
+        opt_string ? "direction_opt" : "direction_out");
   } else if (info.flags & TYPE_ENUM) {
     fmts = GI_NS_SCOPED + "wrap ({})";
   } else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {

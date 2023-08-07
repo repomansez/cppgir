@@ -544,8 +544,9 @@ public:
     return defaultable;
   }
 
-  static std::string make_out_type(const ArgInfo &info)
+  std::string make_out_type(const Parameter &pinfo)
   {
+    const auto &info = pinfo.tinfo;
     if (!info.flags)
       throw skip(fmt::format("return type {} not supported", info.cpptype));
     else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {
@@ -554,7 +555,13 @@ public:
       return fmt::format(
           "std::map<{}, {}>", info.first.cpptype, info.second.cpptype);
     } else {
-      return info.cpptype;
+      auto ret = info.cpptype;
+      // nullable string -> optional
+      if ((info.flags & TYPE_CLASS) && (info.flags & TYPE_BASIC) &&
+          pinfo.nullable && ctx.options.optional) {
+        return fmt::format("gi::optional<{}>", ret);
+      }
+      return ret;
     }
   }
 
@@ -637,7 +644,7 @@ public:
         def.ret_format = fmt::format("auto {} = {{}}", outvar);
       }
       auto cppoutvar = pname;
-      auto cppouttype = make_out_type(tinfo);
+      auto cppouttype = make_out_type(pinfo);
       bool cppcontainer = false;
       if (length >= 0) {
         auto &linfo = *plinfo;
@@ -712,11 +719,13 @@ public:
       if (tinfo.cpptype == CPP_VOID) {
         def.ret_format = "{}";
       } else {
-        auto cpp_ret = make_out_type(tinfo);
+        auto cpp_ret = make_out_type(pinfo);
         auto tmpvar = "_temp_ret";
         def.ret_format = fmt::format("auto {} = {{}}", tmpvar);
         def.cpp_outputs.push_back(
-            {cpp_ret, fmt::format(make_wrap_format(tinfo, transfer), tmpvar)});
+            {cpp_ret, fmt::format(make_wrap_format(tinfo, transfer,
+                                      ctx.options.optional && pinfo.nullable),
+                          tmpvar)});
       }
       return false;
     }
@@ -726,7 +735,7 @@ public:
 
     // one-to-one non-array cases
     // this also handles list/map output with suitable pointer depth
-    auto paramtype = make_out_type(tinfo);
+    auto paramtype = make_out_type(pinfo);
     bool optional = false;
     if (as_param) {
       optional = pinfo.optional;
@@ -819,7 +828,9 @@ public:
     auto call = std::string("&") + outvar;
     def.c_call[param_no] =
         optional ? fmt::format("{} ? {} : nullptr", pname, call) : call;
-    auto wrapf = fmt::format(make_wrap_format(otinfo, transfer), outvar);
+    auto wrapf = fmt::format(make_wrap_format(otinfo, transfer,
+                                 ctx.options.optional && pinfo.nullable),
+        outvar);
     // assign post call or return
     if (as_param) {
       auto guard = optional ? fmt::format("if ({}) ", pname) : EMPTY;

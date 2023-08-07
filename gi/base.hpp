@@ -41,6 +41,13 @@
 #include <vector>
 #endif
 
+#if GI_OPTIONAL
+#if __cplusplus >= 201703L
+#define GI_OPTIONAL_STRING 1
+#include <optional>
+#endif
+#endif
+
 namespace gi
 {
 namespace detail
@@ -378,10 +385,17 @@ struct direction_out_t : public direction_t
 {
   constexpr direction_out_t() : direction_t(1) {}
 };
+// minor abuse of direction
+// only used for nullable string/char*
+struct direction_opt_t : public direction_t
+{
+  constexpr direction_opt_t() : direction_t(2) {}
+};
 
 const constexpr direction_t direction_dummy = direction_t();
 const constexpr direction_in_t direction_in = direction_in_t();
 const constexpr direction_out_t direction_out = direction_out_t();
+const constexpr direction_opt_t direction_opt = direction_opt_t();
 
 // unwrapping a callback
 // specify call scope type
@@ -508,6 +522,59 @@ unwrap(const detail::optional_string &v, const transfer_full_t &,
 {
   return v.empty() ? nullptr : g_strdup(v.c_str());
 }
+
+#if GI_OPTIONAL_STRING
+template<typename T>
+using optional = std::optional<T>;
+
+// similarly so for a nullable char*
+// that is, one that has been explicitly marked as such
+inline gi::optional<std::string>
+wrap(const char *v, const transfer_none_t &, const direction_opt_t &)
+{
+  if (v) {
+    return std::string(v);
+  } else {
+    return {};
+  }
+}
+
+inline gi::optional<std::string>
+wrap(const char *v, const transfer_full_t &, const direction_opt_t &)
+{
+  // a custom type that would allow direct mem transfer might be nice
+  // but that might be too nifty and create yet-another-string-type
+  if (v) {
+    std::string s = v;
+    g_free((char *)v);
+    return s;
+  } else {
+    return {};
+  }
+}
+
+inline const gchar *
+unwrap(const gi::optional<std::string> &v, const transfer_none_t &,
+    const direction_t & = direction_dummy)
+{
+  return v ? v.value().c_str() : nullptr;
+}
+
+inline const gchar *
+unwrap(const gi::optional<std::string> &v, const transfer_full_t &,
+    const direction_t & = direction_dummy)
+{
+  return v ? g_strdup(v.value().c_str()) : nullptr;
+}
+#else
+// ensure gi::optional is always defined
+// but it is a no-op unless C++17 with --optional
+template<typename T>
+using optional = T;
+// NOTE above methods not needed in this case
+// either they will fallback to a more general wrap (direction_t)
+// or the unwrap would conflict (as the type is not really different
+#endif
 
 // enum conversion
 template<typename T,
