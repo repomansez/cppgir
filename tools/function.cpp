@@ -1068,8 +1068,9 @@ public:
     auto annotate_parameter = [](const FunctionParameter &p) -> std::string {
       if ((p.tinfo.flags & TYPE_VALUE) || p.tinfo.cpptype == CPP_VOID)
         return {};
-      auto dir =
-          (p.direction.find(DIR_OUT) != p.direction.npos) ? p.direction : "";
+      auto dir = (p.direction.find(DIR_OUT) != p.direction.npos)
+                     ? fmt::format(",{}", p.direction)
+                     : "";
       return fmt::format(" /*{}{}{}{}{}*/", p.transfer, dir,
           p.optional ? ",opt" : "", p.nullable ? ",nullable" : "",
           p.callerallocates ? ",ca" : "");
