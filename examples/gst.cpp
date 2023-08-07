@@ -132,7 +132,7 @@ public:
       if (p.second) {
         Gst::Pad pad = p.second.get_static_pad("sink");
         auto name = p.first;
-        auto handler = [name](Gst::Pad p, Gst::PadProbeInfo info) {
+        auto handler = [name](Gst::Pad p, Gst::PadProbeInfo_Ref info) {
           auto s = p.get_path_string();
           s += "received " + name + " buffer";
           auto buffer = info.get_buffer();
@@ -148,9 +148,10 @@ public:
 
     // shamelessly demo some helpers that aid in caps/value handling
     auto caps = Gst::Caps::new_empty_simple("video/x-raw");
-    caps.set_value("width", Gst::IntRange(240, 320));
-    caps.set_value("pixel-aspect-ratio", Gst::Fraction(4, 3));
-    caps.set_value("framerate", Gst::FractionRange({25, 1}, 30));
+    caps.set_value("width", GObject_::Value(Gst::IntRange(240, 320)));
+    caps.set_value("pixel-aspect-ratio", GObject_::Value(Gst::Fraction(4, 3)));
+    caps.set_value(
+        "framerate", GObject_::Value(Gst::FractionRange({25, 1}, 30)));
     // retrieving pretty much the same way
     auto s = caps.get_structure(0);
     auto par = s.get_value("pixel-aspect-ratio").get_value<Gst::Fraction>();
@@ -173,7 +174,7 @@ public:
     loop_.quit();
   }
 
-  void on_message(Gst::Bus /*bus*/, Gst::Message msg)
+  void on_message(Gst::Bus /*bus*/, Gst::Message_Ref msg)
   {
     auto &&src = msg.src_();
     switch (msg.type_()) {

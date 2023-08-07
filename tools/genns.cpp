@@ -151,11 +151,16 @@ private:
       // (e.g. GtkAllocation)
       deftype = tinfo.cpptype;
     }
-    if (deftype.size()) {
-      oss << "typedef " << deftype << " " << name << ";" << std::endl
-          << std::endl;
-      out << oss.str();
+    auto aliasfmt = "typedef {} {};\n";
+    if (deftype.size())
+      out << fmt::format(aliasfmt, deftype, name);
+    // also mind ref type
+    if (tinfo.flags & TYPE_BOXED) {
+      assert(deftype.size());
+      out << fmt::format(
+          aliasfmt, deftype + GI_SUFFIX_REF, name + GI_SUFFIX_REF);
     }
+    out << std::endl;
   }
 
   void process_element_enum(const pt::ptree::value_type &n, std::ostream &out,
@@ -1056,7 +1061,7 @@ public:
           obj_templ, namebase, ctype, "gi::InterfaceBase", basedef, nsbase);
     } else {
       auto tmpl = GI_NS_DETAIL_SCOPED +
-                  (gtype.size() ? "GBoxedWrapper" : "CBoxedWrapper");
+                  (gtype.size() ? "GBoxedWrapperBase" : "CBoxedWrapperBase");
       auto parent = fmt::format("{}<{}, {}>", tmpl, namebase, ctype);
       // override if special fundamental boxed-like case
       if (current.girname == GIR_GVARIANT) {
@@ -1125,19 +1130,31 @@ public:
       NamespaceGuard nst(out_decl);
       nst.push(ns, false);
       auto supertype = basedef;
+      auto reftype = name + GI_SUFFIX_REF;
       if (kind != EL_OBJECT && kind != EL_INTERFACE) {
         // boxed base templates define a few members with CppType return type
         // so in the CppTypeBase defined above that is still CppTypeBase
         // again add the template as subclass but now with final CppType
         auto tmpl = GI_NS_DETAIL_SCOPED +
                     (gtype.size() ? "GBoxedWrapper" : "CBoxedWrapper");
-        supertype = fmt::format("{}<{}, {}, {}>", tmpl, name, ctype, basedef);
+        supertype = fmt::format(
+            "{}<{}, {}, {}, {}>", tmpl, name, ctype, basedef, reftype);
+        // forward declaration of corresponding ref type
+        out_decl << fmt::format("class {};", reftype) << std::endl << std::endl;
       }
-      auto fclass = fmt::format("class {0} : public {1}\n"
-                                "{{ typedef {1} super_type; using "
-                                "super_type::super_type; }};\n",
-          name, supertype);
-      out_decl << fclass << std::endl;
+      auto fmtclass =
+          "class {0} : public {1}\n"
+          "{{ typedef {1} super_type; using super_type::super_type; }};\n";
+      out_decl << fmt::format(fmtclass, name, supertype) << std::endl;
+
+      // in case of boxed, also define ref type
+      if (kind != EL_OBJECT && kind != EL_INTERFACE) {
+        auto tmpl = GI_NS_DETAIL_SCOPED +
+                    (gtype.size() ? "GBoxedRefWrapper" : "CBoxedRefWrapper");
+        supertype = fmt::format("{}<{}, {}, {}>", tmpl, name, ctype, basedef);
+        out_decl << std::endl
+                 << fmt::format(fmtclass, reftype, supertype) << std::endl;
+      }
     }
     // GInitiallyUnowned is typedef'ed to GObject
     // so we have to avoid duplicate definition

@@ -475,9 +475,12 @@ struct MapIterator<GHashTable>
 
   explicit operator bool() { return end_; }
 
-  bool next(gpointer &key, gpointer &value)
+  bool next(gpointer &key, gpointer &value, bool steal = false)
   {
-    return (end_ = g_hash_table_iter_next(&it_, &key, &value));
+    auto ret = (end_ = g_hash_table_iter_next(&it_, &key, &value));
+    if (steal && ret)
+      g_hash_table_iter_steal(&it_);
+    return ret;
   }
 
   void push(gpointer p, gpointer value)
@@ -491,6 +494,7 @@ namespace _traits
 template<typename T>
 struct hash
 {};
+
 template<typename T>
 struct equal
 {};
@@ -573,6 +577,15 @@ make_map_wrap_range(SourceMapIt &&src)
   return map_wrap_range<TargetMap, SourceMapIt>{std::move(src)};
 }
 
+template<typename TargetMap, typename KeyCType, typename EntryCType,
+    typename Transfer, typename Direction>
+void
+wrap_map_fill(TargetMap &map, KeyCType key, EntryCType value, const Transfer &t,
+    const Direction &dir)
+{
+  map[wrap(key, t, dir)] = wrap(value, t, dir);
+}
+
 template<typename TargetMap, typename SourceMapIt, typename Transfer,
     typename Direction>
 TargetMap
@@ -582,15 +595,35 @@ wrap(map_wrap_range<TargetMap, SourceMapIt> &r, const Transfer & /*t*/,
   typedef typename traits::ctype<typename TargetMap::key_type>::type KeyCType;
   typedef
       typename traits::ctype<typename TargetMap::mapped_type>::type EntryCType;
+  typedef typename element_transfer<Transfer>::type ElTransfer;
+  ElTransfer el_transfer;
+
+  constexpr bool steal =
+      traits::is_boxed<typename TargetMap::mapped_type>::value &&
+      std::is_same<ElTransfer, transfer_full_t>::value;
+  typedef typename std::conditional<steal, ElTransfer, transfer_none_t>::type
+      RealTransfer;
 
   TargetMap result;
   gpointer key, value;
-  while (r.src.next(key, value)) {
-    // always enforce transfer none;
+  while (r.src.next(key, value, steal)) {
+    // this is somewhat unfortunate,
+    // mostly due to no (runtime) knowledge of how the C map (e.g. hashtable)
+    // is configured (in particular wrt destroy functions of key and value)
+    // by default always enforce transfer none (of key and value);
     // even if whole is transfer full, the table unref will also clean
     // content (so actually the table then owns the transferred element ref)
-    result[wrap(static_cast<KeyCType>(key), transfer_none, dir)] =
-        wrap(static_cast<EntryCType>(value), transfer_none, dir);
+
+    // however, if dealing with boxed values, we need/want the actual
+    // value in the map (without any copy), that is, transfer full
+    // which means we have to steal it from the map so it does not free later
+    // NOTE el_transfer == transfer_full in this case
+    // NOTE if transfer == container, we need to free the container,
+    //  and we then hope/assume that will leave the elements intact
+
+    // no if(constexpr) so need a verbose helper to avoid compilation issues
+    wrap_map_fill(result, static_cast<KeyCType>(key),
+        static_cast<EntryCType>(value), RealTransfer(), dir);
   }
   return result;
 }

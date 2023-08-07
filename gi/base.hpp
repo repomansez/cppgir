@@ -205,6 +205,16 @@ using is_plain = typename std::conditional<traits::is_basic<T>::value ||
                                                std::is_enum<T>::value,
     std::true_type, std::false_type>::type;
 
+template<typename T, typename E = void>
+struct is_reftype : public std::false_type
+{};
+
+template<typename T>
+struct is_reftype<T,
+    typename if_valid_type<typename std::decay<T>::type::BoxType>::type>
+    : public std::true_type
+{};
+
 template<typename T, typename Enable = void>
 struct has_ctype_member : public std::false_type
 {};
@@ -313,6 +323,13 @@ template<typename T>
 struct cpptype<T, typename std::enable_if<std::is_fundamental<T>::value>::type>
 {
   typedef T type;
+};
+
+// map owning box type to corresponding reference box type
+template<typename T>
+struct reftype
+{
+  typedef typename T::ReferenceType type;
 };
 
 } // namespace traits
@@ -439,10 +456,25 @@ wrap(CType *v, const TransferType &t, const direction_t &w = direction_out)
   return CppType::template wrap<TNC>(v, t.value, w.value);
 }
 
+// special case; wrap a unowned box (that is, transfer none) to the Ref type
+template<typename CType,
+    typename CppType = typename traits::cpptype<CType *>::type,
+    typename Enable =
+        typename std::enable_if<traits::is_boxed<CppType>::value>::type,
+    typename RefType = typename traits::reftype<
+        typename std::remove_const<CppType>::type>::type>
+inline RefType
+wrap(CType *v, const transfer_none_t &, const direction_t & = direction_out)
+{
+  // unowned and no copy in all cases
+  return RefType::template wrap<RefType>(v, false, false);
+}
+
 // special case; unwrap a floating ref as output (only for GObject)
 // (see also e.g. https://bugzilla.gnome.org/show_bug.cgi?id=693393)
 template<typename T,
-    typename std::remove_reference<T>::type::BaseObjectType * = nullptr>
+    typename std::remove_reference<T>::type::BaseObjectType * = nullptr,
+    typename std::enable_if<!traits::is_reftype<T>::value>::type * = nullptr>
 inline typename traits::ctype<T>::type
 unwrap(T &&v, const transfer_none_t &, const direction_out_t &)
 {
@@ -450,6 +482,18 @@ unwrap(T &&v, const transfer_none_t &, const direction_out_t &)
       "transfer floating on non-GObject");
   // add a floating ref
   return (typename traits::ctype<T>::type)v.gobj_float_();
+}
+
+// likewise special case; unwrap a ref holder in case of transfer none
+// but do not allow a transfer none for owning box
+// (as the owning wrapper might destruct and then there is nothing left)
+template<typename T,
+    typename std::remove_reference<T>::type::BaseObjectType * = nullptr,
+    typename std::enable_if<traits::is_reftype<T>::value>::type * = nullptr>
+inline typename traits::ctype<T>::type
+unwrap(T &&v, const transfer_none_t &, const direction_out_t &)
+{
+  return v.gobj_();
 }
 
 template<typename T,

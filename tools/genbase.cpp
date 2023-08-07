@@ -165,6 +165,8 @@ GeneratorBase::track_dependency(
       // always track scoped
       assert(is_qualified(cpptype));
       deps.insert(cpptype);
+      if (flags & TYPE_BOXED)
+        deps.insert(cpptype + GI_SUFFIX_REF);
     }
   };
   if (!(info.flags & TYPE_CONTAINER)) {
@@ -200,10 +202,11 @@ GeneratorBase::make_wrap_format(
     fmts = GI_NS_SCOPED + "wrap ({})";
   } else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {
     fmts = fmt::format(GI_NS_SCOPED + "detail::wrap_list<{}> ({}, {})",
-        info.first.cpptype, format, get_transfer_parameter(transfer));
+        info.first.cppreftype(transfer), format,
+        get_transfer_parameter(transfer));
   } else if (info.flags & TYPE_MAP) {
     fmts = fmt::format(GI_NS_SCOPED + "detail::wrap_map<{}, {}> ({}, {})",
-        info.first.cpptype, info.second.cpptype, format,
+        info.first.cpptype, info.second.cppreftype(transfer), format,
         get_transfer_parameter(transfer));
   } else {
     fmts = format;

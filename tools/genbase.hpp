@@ -49,6 +49,14 @@ public:
     // (no const info for array or filename arg)
     // (empty for void, and possibly property or signal)
     std::string ctype;
+
+    // return CppType or reference CppType (if non-owning boxed transfer)
+    std::string cppreftype(const std::string transfer) const
+    {
+      if ((flags & TYPE_BOXED) && transfer != TRANSFER_FULL)
+        return cpptype + GI_SUFFIX_REF;
+      return cpptype;
+    }
   };
 
   // the above along with info on contained element

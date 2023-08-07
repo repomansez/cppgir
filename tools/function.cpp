@@ -279,7 +279,7 @@ public:
     auto scope = pinfo.scope;
     auto destroy = pinfo.destroy;
     auto &pname = pinfo.name;
-    auto &cpptype = pinfo.tinfo.cpptype;
+    auto &&cpptype = pinfo.tinfo.cppreftype(pinfo.transfer);
 
     logger(Log::LOG, "param_in_callback {} {}", param_no, pname);
     // lots of sanity to check
@@ -392,7 +392,7 @@ public:
   {
     auto flags = pinfo.tinfo.flags;
     auto &pname = pinfo.name;
-    auto &cpptype = pinfo.tinfo.cpptype;
+    auto &&cpptype = pinfo.tinfo.cppreftype(pinfo.transfer);
     auto &ctype = pinfo.ptype;
     auto &transfer = pinfo.transfer;
     auto &tinfo = pinfo.tinfo;
@@ -434,15 +434,17 @@ public:
                 wpname, get_transfer_parameter(transfer));
       }
     } else if (flags & TYPE_CONTAINER) {
+      auto &&cppreftype = tinfo.first.cppreftype(pinfo.transfer);
       auto tmpvar = pname + "_w";
       auto unwrapvar = pname + "_i";
       std::string exp_data, exp_size, unwrapsetup;
       if (flags & TYPE_MAP) {
-        cpp_decl = fmt::format("const std::map<{}, {}> & {}",
-            tinfo.first.cpptype, tinfo.second.cpptype, pname);
+        cpp_decl =
+            fmt::format("const std::map<{}, {}> & {}", tinfo.first.cpptype,
+                tinfo.second.cppreftype(pinfo.transfer), pname);
         unwrapsetup = fmt::format("auto & {} = {}", unwrapvar, pname);
       } else if ((flags & TYPE_LIST) || tinfo.zeroterminated) {
-        auto cpp_list = fmt::format("std::vector<{}>", tinfo.first.cpptype);
+        auto cpp_list = fmt::format("std::vector<{}>", cppreftype);
         // NULL array and empty array (with a single NULL member) are distinct
         if (ctx.options.optional && tinfo.zeroterminated && pinfo.nullable)
           cpp_list = fmt::format("gi::optional<{}>", cpp_list);
@@ -451,7 +453,7 @@ public:
         auto ltype =
             (flags & TYPE_LIST)
                 ? ctype.substr(0, ctype.size() - 1)
-                : fmt::format("traits::ctype<{}>::type", tinfo.first.cpptype);
+                : fmt::format("traits::ctype<{}>::type", cppreftype);
         std::string termination;
         if (!(flags & TYPE_LIST))
           termination = tinfo.zeroterminated ? "true" : "false";
@@ -459,8 +461,7 @@ public:
             "auto {} = detail::make_list_unwrap_range<{}> ({}{}{})", unwrapvar,
             ltype, pname, termination.size() ? ", " : "", termination);
       } else if (tinfo.fixedsize) {
-        cpp_decl = fmt::format(
-            "{} {}[{}]", tinfo.first.cpptype, pname, tinfo.fixedsize);
+        cpp_decl = fmt::format("{} {}[{}]", cppreftype, pname, tinfo.fixedsize);
         exp_data = pname;
         exp_size = std::to_string(tinfo.fixedsize);
       } else {
@@ -474,7 +475,7 @@ public:
         // it avoids forcing the caller to use a specific container/view
         // this is an input parameter, so add const
         // (as what will be passed is likely const)
-        cpp_decl = fmt::format("const {} * {}", tinfo.first.cpptype, pname);
+        cpp_decl = fmt::format("const {} * {}", cppreftype, pname);
         exp_data = pname;
         auto &linfo = it->second;
         exp_size = linfo.name;
@@ -556,12 +557,17 @@ public:
     if (!info.flags)
       throw skip(fmt::format("return type {} not supported", info.cpptype));
     else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {
-      return fmt::format("std::vector<{}>", info.first.cpptype);
-    } else if (info.flags & TYPE_MAP) {
       return fmt::format(
-          "std::map<{}, {}>", info.first.cpptype, info.second.cpptype);
+          "std::vector<{}>", info.first.cppreftype(pinfo.transfer));
+    } else if (info.flags & TYPE_MAP) {
+      return fmt::format("std::map<{}, {}>", info.first.cpptype,
+          info.second.cppreftype(pinfo.transfer));
+    } else if ((info.flags & TYPE_BOXED) && pinfo.callerallocates) {
+      // these always really have transfer full semantics;
+      // the caller has performed allocation and thus has ownership
+      return info.cppreftype(TRANSFER_FULL);
     } else {
-      auto ret = info.cpptype;
+      auto ret = info.cppreftype(pinfo.transfer);
       // nullable string -> optional
       if ((info.flags & TYPE_CLASS) && (info.flags & TYPE_BASIC) &&
           pinfo.nullable && ctx.options.optional && func.lib_symbol) {
@@ -584,8 +590,8 @@ public:
     Parameter *plinfo = nullptr;
 
     if (tinfo.fixedsize) {
-      def.cpp_decl[param_no] =
-          fmt::format("{} {}[{}]", tinfo.first.cpptype, pname, tinfo.fixedsize);
+      def.cpp_decl[param_no] = fmt::format("{} {}[{}]",
+          tinfo.first.cppreftype(pinfo.transfer), pname, tinfo.fixedsize);
       exp_size = std::to_string(tinfo.fixedsize);
     } else {
       // must have this (likely checked already though ...)
@@ -601,7 +607,8 @@ public:
       // in case of length parameter it is never treated as an output
       // since the length is a required input
       // so it is always in the declaration
-      def.cpp_decl[param_no] = tinfo.first.cpptype + " * " + pname;
+      def.cpp_decl[param_no] =
+          tinfo.first.cppreftype(pinfo.transfer) + " * " + pname;
       // also handle length parameter here
       def.cpp_decl[length] = linfo.tinfo.cpptype + " " + linfo.name;
       exp_size = linfo.name;
@@ -613,8 +620,8 @@ public:
     // typically lots of different pointer types around (e.g. gpointer)
     // so establish own types all the way
     auto tname_cpp = pname + "_cpptype";
-    auto tname_cpp_def =
-        fmt::format("typedef {} {}", tinfo.first.cpptype, tname_cpp);
+    auto tname_cpp_def = fmt::format(
+        "typedef {} {}", tinfo.first.cppreftype(pinfo.transfer), tname_cpp);
     auto outvar = (pname.size() ? pname : "_ret") + "_o";
     if (pinfo.callerallocates) {
       if ((tinfo.first.flags & TYPE_BASIC) &&

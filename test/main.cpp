@@ -17,38 +17,61 @@ namespace GLib = gi::repository::GLib;
 namespace GObject_ = gi::repository::GObject;
 
 // test examples;
+// GBoxed
 class GBoxedExampleBase
-    : public detail::GBoxedWrapper<GBoxedExampleBase, GBExample>
+    : public detail::GBoxedWrapperBase<GBoxedExampleBase, GBExample>
 {
-  typedef detail::GBoxedWrapper<GBoxedExampleBase, GBExample> super_type;
+  typedef detail::GBoxedWrapperBase<GBoxedExampleBase, GBExample> super_type;
 
 public:
   static GType get_type_() { return GI_CPP_TYPE_BOXED_EXAMPLE; }
   GBoxedExampleBase(std::nullptr_t = nullptr) : super_type() {}
 };
 
-class GBoxedExample
-    : public detail::GBoxedWrapper<GBoxedExample, GBExample, GBoxedExampleBase>
+class GBoxedExampleRef;
+
+class GBoxedExample : public detail::GBoxedWrapper<GBoxedExample, GBExample,
+                          GBoxedExampleBase, GBoxedExampleRef>
 {
-  typedef detail::GBoxedWrapper<GBoxedExample, GBExample, GBoxedExampleBase>
+  typedef detail::GBoxedWrapper<GBoxedExample, GBExample, GBoxedExampleBase,
+      GBoxedExampleRef>
+      super_type;
+  using super_type::super_type;
+};
+
+class GBoxedExampleRef : public detail::GBoxedRefWrapper<GBoxedExample,
+                             GBExample, GBoxedExampleBase>
+{
+  typedef detail::GBoxedRefWrapper<GBoxedExample, GBExample, GBoxedExampleBase>
       super_type;
   using super_type::super_type;
 };
 
 // plain C
 class CBoxedExampleBase
-    : public detail::CBoxedWrapper<CBoxedExampleBase, CBExample>
+    : public detail::CBoxedWrapperBase<CBoxedExampleBase, CBExample>
 {
-  typedef detail::CBoxedWrapper<CBoxedExampleBase, CBExample> super_type;
+  typedef detail::CBoxedWrapperBase<CBoxedExampleBase, CBExample> super_type;
 
 public:
   CBoxedExampleBase(std::nullptr_t = nullptr) : super_type() {}
 };
 
-class CBoxedExample
-    : public detail::CBoxedWrapper<CBoxedExample, CBExample, CBoxedExampleBase>
+class CBoxedExampleRef;
+
+class CBoxedExample : public detail::CBoxedWrapper<CBoxedExample, CBExample,
+                          CBoxedExampleBase, CBoxedExampleRef>
 {
-  typedef detail::CBoxedWrapper<CBoxedExample, CBExample, CBoxedExampleBase>
+  typedef detail::CBoxedWrapper<CBoxedExample, CBExample, CBoxedExampleBase,
+      CBoxedExampleRef>
+      super_type;
+  using super_type::super_type;
+};
+
+class CBoxedExampleRef : public detail::CBoxedRefWrapper<CBoxedExample,
+                             CBExample, CBoxedExampleBase>
+{
+  typedef detail::CBoxedRefWrapper<CBoxedExample, CBExample, CBoxedExampleBase>
       super_type;
   using super_type::super_type;
 };
@@ -211,6 +234,10 @@ test_trait()
   static_assert(traits::is_object<Derived>::value, "");
   static_assert(!traits::is_object<int>::value, "");
 
+  static_assert(traits::is_reftype<GBoxedExampleRef>::value, "");
+  static_assert(!traits::is_reftype<GBoxedExample>::value, "");
+  static_assert(!traits::is_reftype<int>::value, "");
+
   static_assert(traits::has_ctype_member<Derived>::value, "");
   static_assert(!traits::has_ctype_member<int>::value, "");
 
@@ -233,11 +260,17 @@ test_trait()
       std::is_same<traits::ctype<CBoxedExample>::type, CBExample *>::value, "");
   static_assert(
       std::is_same<traits::cpptype<CBExample>::type, CBoxedExample>::value, "");
+  static_assert(std::is_same<traits::reftype<CBoxedExample>::type,
+                    CBoxedExampleRef>::value,
+      "");
 
   static_assert(
       std::is_same<traits::ctype<GBoxedExample>::type, GBExample *>::value, "");
   static_assert(
       std::is_same<traits::cpptype<GBExample>::type, GBoxedExample>::value, "");
+  static_assert(std::is_same<traits::reftype<GBoxedExample>::type,
+                    GBoxedExampleRef>::value,
+      "");
 
   static_assert(
       std::is_same<traits::ctype<GObject_::Object>::type, _GObject *>::value,
@@ -284,8 +317,8 @@ test_wrap()
     auto cb = wrap(ex, transfer_full, direction_out);
     assert(cb.gobj_() == ex);
     auto cb2 = wrap(ex, transfer_none, direction_out);
-    assert(cb2 != cb);
-    assert(cb.gobj_() != cb2.gobj_());
+    assert(cb2 == cb);
+    assert(cb.gobj_() == cb2.gobj_());
     auto cb3 = cb2;
     assert(cb3 == cb2);
     assert(cb2.gobj_() == cb3.gobj_());
@@ -318,6 +351,22 @@ test_wrap()
     // compile check
     CBoxedExample f = CBoxedExample::new_();
     f = nullptr;
+
+    // ref
+    CBoxedExampleRef r(f);
+    assert(r.gobj_() == f.gobj_());
+    r = nullptr;
+    assert(r.gobj_() == nullptr);
+    r = f;
+    assert(r.gobj_() == f.gobj_());
+    // ref wrap
+    auto r2 = wrap(ex, transfer_none, direction_out);
+    static_assert(std::is_same<decltype(r2), CBoxedExampleRef>::value, "");
+    r = r2;
+    assert(r.gobj_() == ex);
+    auto ro = unwrap(r, transfer_none, direction_out);
+    auto ri = unwrap(r, transfer_none, direction_in);
+    assert(ri == ro);
   }
 
   { // similarly so gboxed
@@ -331,6 +380,19 @@ test_wrap()
     assert(w3 != w2);
     if (w2)
       w2 = nullptr;
+    // ref
+    GBoxedExampleRef r(w3);
+    assert(r.gobj_() == w3.gobj_());
+    r = nullptr;
+    assert(r.gobj_() == nullptr);
+    r = w3;
+    assert(r.gobj_() == w3.gobj_());
+    // ref wrap
+    r = wrap(exc, transfer_none, direction_in);
+    assert(r.gobj_() == exc);
+    auto ro = unwrap(r, transfer_none, direction_out);
+    auto ri = unwrap(r, transfer_none, direction_in);
+    assert(ri == ro);
   }
 
   { // string
@@ -613,6 +675,22 @@ test_wrap()
     }
 
     {
+      GHashTable *m = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
+          (GDestroyNotify)gi_cpp_cbexample_free);
+      g_hash_table_insert(m, g_strdup(k1), gi_cpp_cbexample_new());
+      g_hash_table_insert(m, g_strdup(k2), gi_cpp_cbexample_new());
+      auto wm = detail::wrap_map<std::string, GBoxedExample>(m, transfer_full);
+      assert(wm.size() == 2);
+      // assert(wm[k1] == e1);
+      // assert(wm[k2] == e2);
+
+      auto it = unwrap(std::move(wm), transfer_full, direction_in);
+      auto t = it.gobj_(true);
+      assert(g_hash_table_size(t) == 2);
+      g_hash_table_unref(t);
+    }
+
+    {
       GHashTable *m1 = g_hash_table_new_full(
           g_str_hash, g_str_equal, g_free, g_object_unref);
       CDerived *ob = gi_cpp_example_new();
@@ -632,6 +710,21 @@ test_wrap()
       auto t = it.gobj_(true);
       assert(g_hash_table_size(t) == 2);
       g_hash_table_unref(t);
+    }
+
+    {
+      GList *l{};
+      auto *ex = gi_cpp_gbexample_new();
+      l = g_list_append(l, ex);
+      auto src = detail::ListIterator<GList>(l, true, -1);
+      auto lr = detail::make_list_wrap_range<std::vector<GBoxedExampleRef>>(
+          std::move(src));
+      auto v = wrap(lr, transfer_container, direction_out);
+      // l is gone now
+      l = nullptr;
+      assert(v.size() == 1);
+      // but the element is still there
+      g_boxed_free(GI_CPP_TYPE_BOXED_EXAMPLE, ex);
     }
   }
 
@@ -655,6 +748,9 @@ test_exception()
   assert(w.matches(domain, code));
   auto what = w.what();
   assert(strstr(what, msg) != NULL);
+
+  auto wr = wrap(err, transfer_none, direction_out);
+  assert(w.matches(domain, code));
 
   GLib::Error e;
   e = w;
@@ -806,6 +902,8 @@ test_value()
     auto w2 = v.get_value<Derived>();
     assert(w2 == wob);
     assert(refcount(ob) == 4);
+    auto wr = wrap(v.gobj_(), transfer_none, direction_out);
+    assert(refcount(ob) == 4);
     g_object_unref(ob);
     // others clean up by magic
   }
@@ -813,6 +911,8 @@ test_value()
     Value v(GBoxedExample{});
     auto w = v.get_value<GBoxedExample>();
     assert(w.gobj_() == nullptr);
+    auto wr = v.get_value<GBoxedExampleRef>();
+    assert(wr.gobj_() == nullptr);
   }
   {
     Value v(CppEnum::VALUE_0);

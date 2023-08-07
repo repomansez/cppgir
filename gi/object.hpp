@@ -299,6 +299,8 @@ public:
   template<typename V>
   V get_property(const char *propname) const
   {
+    // this would return a ref to what is owned by stack-local v below
+    static_assert(!traits::is_reftype<V>::value, "dangling ref");
     detail::Value v;
     v.init<V>();
     // the _get_ already tries to transform

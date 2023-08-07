@@ -272,7 +272,8 @@ get_value(const GValue *val)
 }
 
 template<typename T,
-    typename std::enable_if<traits::is_gboxed<T>::value>::type * = nullptr>
+    typename std::enable_if<traits::is_gboxed<T>::value &&
+                            !traits::is_reftype<T>::value>::type * = nullptr>
 inline T
 get_value(const GValue *val)
 {
@@ -283,6 +284,21 @@ get_value(const GValue *val)
   auto cv =
       static_cast<typename traits::ctype<T>::type>(g_value_dup_boxed(val));
   return gi::wrap(cv, transfer_full);
+}
+
+template<typename T,
+    typename std::enable_if<traits::is_gboxed<T>::value &&
+                            traits::is_reftype<T>::value>::type * = nullptr>
+inline T
+get_value(const GValue *val)
+{
+  // no way to know whether boxed type is correct
+  // ensure sanity
+  static_assert(std::is_class<T>::value && !std::is_const<T>::value,
+      "non cv-qualified class type required");
+  auto cv =
+      static_cast<typename traits::ctype<T>::type>(g_value_get_boxed(val));
+  return gi::wrap(cv, transfer_none);
 }
 
 template<typename T,
@@ -372,21 +388,74 @@ transform_value(const GValue *val)
   return detail::get_value<R>(&dest);
 }
 
+// hand-crafted Value wrapper with an interface as it would be generated
+// and used by generated code, along with additional convenience
+class ValueBase : public gi::detail::GBoxedWrapperBase<ValueBase, GValue>
+{
+  using self_type = ValueBase;
+
+public:
+  static GType get_type_() G_GNUC_CONST { return G_TYPE_VALUE; }
+
+  void copy(self_type dest) const { g_value_copy(gobj_(), dest.gobj_()); }
+
+  void reset() { g_value_reset(gobj_()); }
+
+  void unset() { g_value_unset(gobj_()); }
+
+  bool transform(self_type dest) const
+  {
+    return g_value_transform(gobj_(), dest.gobj_());
+  }
+
+  static bool type_compatible(GType src_type, GType dest_type)
+  {
+    return g_value_type_compatible(src_type, dest_type);
+  }
+
+  static bool type_transformable(GType src_type, GType dest_type)
+  {
+    return g_value_type_transformable(src_type, dest_type);
+  }
+
+  template<typename T>
+  self_type &set_value(T &&v)
+  {
+    detail::set_value(gobj_(), std::forward<T>(v));
+    return *this;
+  }
+
+  template<typename T>
+  T get_value() const
+  {
+    return detail::get_value<T>(gobj_());
+  }
+
+  template<typename R>
+  R transform_value()
+  {
+    return detail::transform_value<R>(gobj_());
+  }
+};
+
 } // namespace detail
 
 namespace repository
 {
 namespace GObject
 {
-// hand-crafted Value wrapper with an interface as it would be generated
-// and used by generated code, along with additional convenience
-class Value : public gi::detail::GBoxedWrapper<Value, GValue>
+// build on above base with additional convenience (in owning case)
+class Value_Ref;
+class Value : public gi::detail::GBoxedWrapper<Value, GValue, detail::ValueBase,
+                  Value_Ref>
 {
-  typedef gi::detail::GBoxedWrapper<Value, GValue> super_type;
+  typedef gi::detail::GBoxedWrapper<Value, GValue, detail::ValueBase, Value_Ref>
+      super_type;
   typedef Value self_type;
 
 public:
-  static GType get_type_() G_GNUC_CONST { return G_TYPE_VALUE; }
+  using detail::ValueBase::copy;
+  using super_type::copy;
 
   // hybrid GBoxed/CBoxed
   void allocate_()
@@ -428,46 +497,14 @@ public:
     set_value(std::forward<T>(v));
     return *this;
   }
+};
 
-  void copy(Value dest) const { g_value_copy(gobj_(), dest.gobj_()); }
-
-  void reset() { g_value_reset(gobj_()); }
-
-  void unset() { g_value_unset(gobj_()); }
-
-  bool transform(Value dest) const
-  {
-    return g_value_transform(gobj_(), dest.gobj_());
-  }
-
-  static bool type_compatible(GType src_type, GType dest_type)
-  {
-    return g_value_type_compatible(src_type, dest_type);
-  }
-
-  static bool type_transformable(GType src_type, GType dest_type)
-  {
-    return g_value_type_transformable(src_type, dest_type);
-  }
-
-  template<typename T>
-  self_type &set_value(T &&v)
-  {
-    detail::set_value(gobj_(), std::forward<T>(v));
-    return *this;
-  }
-
-  template<typename T>
-  T get_value() const
-  {
-    return detail::get_value<T>(gobj_());
-  }
-
-  template<typename R>
-  R transform_value()
-  {
-    return detail::transform_value<R>(gobj_());
-  }
+class Value_Ref
+    : public gi::detail::GBoxedRefWrapper<Value, ::GValue, detail::ValueBase>
+{
+  typedef gi::detail::GBoxedRefWrapper<Value, ::GValue, detail::ValueBase>
+      super_type;
+  using super_type::super_type;
 };
 
 } // namespace GObject

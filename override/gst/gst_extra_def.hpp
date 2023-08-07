@@ -112,6 +112,7 @@ public:
   {
   private:
     Iterator it_;
+    GObject::Value val_;
     T value_{};
     IteratorResult result_{IteratorResult::DONE_};
 
@@ -129,9 +130,9 @@ public:
     iterator &operator++()
     {
       if (it_) {
-        GObject::Value val;
-        result_ = it_.next(val);
-        value_ = val.get_value<T>();
+        val_.unset();
+        result_ = it_.next(val_);
+        value_ = val_.get_value<T>();
         // clear iterator when done to ensure end() comparison
         if (result_ == IteratorResult::DONE_)
           it_ = nullptr;

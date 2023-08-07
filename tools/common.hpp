@@ -9,6 +9,7 @@
 namespace
 {
 const char GI_PTR = '*';
+const std::string GI_SUFFIX_REF = "_Ref";
 
 const std::string GIR_GOBJECT("GObject.Object");
 const std::string GIR_GINITIALLYUNOWNED("GObject.InitiallyUnowned");

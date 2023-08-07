@@ -305,7 +305,7 @@ int
 main(int argc, char **argv)
 {
   GLib::MainLoop loop = GLib::MainLoop::new_();
-  auto ctx = GLib::MainContext::default_();
+  auto ctx = GLib::MainContext::default_().copy();
   boost::fibers::use_scheduling_algorithm<context_scheduler>(ctx);
 
   { // basic fiber demo

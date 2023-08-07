@@ -106,7 +106,7 @@ public:
     self.show_all();
   }
 
-  bool language_filter_func(Gtk::TreeModel filter, Gtk::TreeIter it) const
+  bool language_filter_func(Gtk::TreeModel filter, Gtk::TreeIter_Ref it) const
   {
     if (current_filter_language_.empty() || current_filter_language_ == "None")
       return true;

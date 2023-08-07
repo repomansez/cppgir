@@ -124,14 +124,20 @@ public:
 
 // the nullptr_t constructor (indirectly) supports `= nullptr` (assignment)
 
+template<typename CppType, typename CType>
+using GBoxedWrapperBase =
+    BoxedWrapper<CType, GBoxedFuncs<CppType, CType>, GBoxed>;
+
 // basis for registered boxed types
 template<typename CppType, typename CType,
-    typename Base = BoxedWrapper<CType, GBoxedFuncs<CppType, CType>, GBoxed>>
+    typename Base = GBoxedWrapperBase<CppType, CType>, typename RefType = void>
 class GBoxedWrapper : public Base
 {
   typedef Base super;
 
 public:
+  typedef RefType ReferenceType;
+
   using super::super;
 
   GBoxedWrapper(std::nullptr_t = nullptr) {}
@@ -156,14 +162,20 @@ public:
   }
 };
 
+template<typename CppType, typename CType>
+using CBoxedWrapperBase =
+    BoxedWrapper<CType, CBoxedFuncs<CppType, CType>, CBoxed>;
+
 // basis for non-registered plain C boxed type
 template<typename CppType, typename CType,
-    typename Base = BoxedWrapper<CType, CBoxedFuncs<CppType, CType>, CBoxed>>
+    typename Base = CBoxedWrapperBase<CppType, CType>, typename RefType = void>
 class CBoxedWrapper : public Base
 {
   typedef Base super;
 
 public:
+  typedef RefType ReferenceType;
+
   CBoxedWrapper(std::nullptr_t = nullptr) {}
 
   void allocate_()
@@ -199,6 +211,53 @@ allocate(T &v)
 {
   allocator<T>::allocate(v);
 }
+
+// basis for ref-holding to registered box type
+template<typename CppType, typename CType, typename Base>
+class GBoxedRefWrapper : public Base
+{
+  typedef Base super;
+
+public:
+  typedef CppType BoxType;
+
+  using super::super;
+
+  GBoxedRefWrapper(std::nullptr_t = nullptr) {}
+
+  // construct from owning version, but not the other way around
+  // (which requires an explicit copy)
+  GBoxedRefWrapper(const CppType &other)
+  {
+    (super &)(*this) = super::template wrap<super>(other.gobj_(), false, false);
+  }
+
+  // support way to convert to owning box
+  // (by means of copy as opposed to a simple ref)
+  CppType copy()
+  {
+    return super::template wrap<CppType>(this->gobj_copy_(), true, false);
+  }
+};
+
+// basis for ref-holding to non-registered plain C boxed type
+template<typename CppType, typename CType, typename Base>
+class CBoxedRefWrapper : public Base
+{
+  typedef Base super;
+
+public:
+  typedef CppType BoxType;
+
+  CBoxedRefWrapper(std::nullptr_t = nullptr) {}
+
+  // construct from owning version, but not the other way around
+  // (which requires an explicit copy)
+  CBoxedRefWrapper(const CppType &other)
+  {
+    (super &)(*this) = super::template wrap<super>(other.gobj_(), false, false);
+  }
+};
 
 } // namespace detail
 

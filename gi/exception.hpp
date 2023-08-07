@@ -63,9 +63,9 @@ invalid_signal_callback_error(
 }
 
 // partially generated GError wrapper
-class Error : public gi::detail::GBoxedWrapper<Error, GError>
+class Error : public gi::detail::GBoxedWrapperBase<Error, GError>
 {
-  typedef gi::detail::GBoxedWrapper<Error, GError> super_type;
+  typedef gi::detail::GBoxedWrapperBase<Error, GError> super_type;
 
 public:
   Error(GError *obj, bool own, bool copy) : super_type(obj, own, copy) {}
@@ -96,6 +96,8 @@ namespace repository
 {
 namespace GLib
 {
+class Error_Ref;
+
 class Error : public std::runtime_error, public detail::Error
 {
   typedef std::runtime_error super;
@@ -109,6 +111,8 @@ class Error : public std::runtime_error, public detail::Error
   }
 
 public:
+  typedef Error_Ref ReferenceType;
+
   Error(GError *obj = nullptr, bool own = true, bool copy = true)
       : super(make_message(obj)), detail::Error(obj, own, copy)
   {}
@@ -128,11 +132,24 @@ public:
 
   // override wrap since we are no longer in a simple single-base case
   template<typename Cpp, typename Enable = typename std::enable_if<
-                             std::is_same<Cpp, Error>::value>::type>
+                             std::is_base_of<Error, Cpp>::value>::type>
   static Cpp wrap(const typename Cpp::BaseObjectType *obj, bool own, bool copy)
   {
-    return Error(const_cast<GError *>(obj), own, copy);
+    static_assert(sizeof(Cpp) == sizeof(Error), "type wrap not supported");
+    Error w(const_cast<GError *>(obj), own, copy);
+    return *static_cast<Cpp *>(&w);
   }
+};
+
+class Error_Ref
+    : public gi::detail::GBoxedRefWrapper<GLib::Error, ::GError, detail::Error>
+{
+  typedef gi::detail::GBoxedRefWrapper<GLib::Error, ::GError, detail::Error>
+      super_type;
+  using super_type::super_type;
+
+  // GError* g_error_copy (const GError* error);
+  inline Error copy() const { return Error(g_error_copy(gobj_()), true, true); }
 };
 
 } // namespace GLib
