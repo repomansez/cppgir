@@ -1343,12 +1343,12 @@ public:
     // enable dl load coding
     if (h_libs && *h_libs) {
       nsh << "#ifndef GI_DL" << std::endl;
-      nsh << "#define GI_DL 1" << std::endl << std::endl;
+      nsh << "#define GI_DL 1" << std::endl;
       nsh << "#endif" << std::endl;
     }
     if (ctx.options.expected) {
       nsh << "#ifndef GI_EXPECTED" << std::endl;
-      nsh << "#define GI_EXPECTED 1" << std::endl << std::endl;
+      nsh << "#define GI_EXPECTED 1" << std::endl;
       nsh << "#endif" << std::endl;
     }
     nsh << make_include("gi/gi.hpp", false) << std::endl;
