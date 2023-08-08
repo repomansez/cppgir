@@ -208,6 +208,7 @@ public:
       pinfo.direction = DIR_RETURN;
       // best effort for now, see also below
       pinfo.transfer = get_attribute(ret, AT_TRANSFER, TRANSFER_FULL);
+      pinfo.nullable = get_attribute<bool>(ret, AT_NULLABLE, 0);
       parse_arginfo(ret, &pinfo.tinfo);
       // override constructor to return class instance
       if (kind == EL_CONSTRUCTOR)
