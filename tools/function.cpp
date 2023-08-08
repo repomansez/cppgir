@@ -168,8 +168,12 @@ public:
         get_attribute<int>(n.second, AT_CALLER_ALLOCATES, 0);
     pinfo.scope = get_attribute(n.second, AT_SCOPE, "");
     bool allownone = get_attribute<bool>(n.second, AT_ALLOW_NONE, 0);
-    pinfo.optional = allownone || get_attribute<bool>(n.second, AT_OPTIONAL, 0);
-    pinfo.nullable = allownone || get_attribute<bool>(n.second, AT_NULLABLE, 0);
+    // limited backwards compatbility for allow-none
+    bool is_out = pinfo.direction.find(DIR_OUT) != pinfo.direction.npos;
+    pinfo.optional =
+        (is_out && allownone) || get_attribute<bool>(n.second, AT_OPTIONAL, 0);
+    pinfo.nullable =
+        (!is_out && allownone) || get_attribute<bool>(n.second, AT_NULLABLE, 0);
     // might fail
     parse_arginfo(n.second, &pinfo.tinfo);
     check_ctype(pinfo.tinfo);
