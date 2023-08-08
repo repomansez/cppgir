@@ -558,7 +558,7 @@ public:
       auto ret = info.cpptype;
       // nullable string -> optional
       if ((info.flags & TYPE_CLASS) && (info.flags & TYPE_BASIC) &&
-          pinfo.nullable && ctx.options.optional) {
+          pinfo.nullable && ctx.options.optional && func.lib_symbol) {
         return fmt::format("gi::optional<{}>", ret);
       }
       return ret;
@@ -722,10 +722,11 @@ public:
         auto cpp_ret = make_out_type(pinfo);
         auto tmpvar = "_temp_ret";
         def.ret_format = fmt::format("auto {} = {{}}", tmpvar);
-        def.cpp_outputs.push_back(
-            {cpp_ret, fmt::format(make_wrap_format(tinfo, transfer,
-                                      ctx.options.optional && pinfo.nullable),
-                          tmpvar)});
+        def.cpp_outputs.push_back({cpp_ret,
+            fmt::format(
+                make_wrap_format(tinfo, transfer,
+                    ctx.options.optional && pinfo.nullable && func.lib_symbol),
+                tmpvar)});
       }
       return false;
     }
@@ -828,8 +829,9 @@ public:
     auto call = std::string("&") + outvar;
     def.c_call[param_no] =
         optional ? fmt::format("{} ? {} : nullptr", pname, call) : call;
-    auto wrapf = fmt::format(make_wrap_format(otinfo, transfer,
-                                 ctx.options.optional && pinfo.nullable),
+    auto wrapf = fmt::format(
+        make_wrap_format(otinfo, transfer,
+            ctx.options.optional && pinfo.nullable && func.lib_symbol),
         outvar);
     // assign post call or return
     if (as_param) {
