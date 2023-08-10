@@ -59,6 +59,13 @@ Gst:.*:.*DebugFuncPtr
 # actually macros, but with gtk-doc comment
 GstBase:method:gst_byte_writer_put_buffer
 GstBase:method:gst_bit_writer_get_remaining
+# missing G_BEGIN_DECLS in video-blend.h header in some versions
+# (leads to C/C++ link mismatch)
+GstVideo:function:gst_video_blend_scale_linear_RGBA
+GstVideo:function:gst_video_blend
+# likewise missing G_BEGIN_DECLS in gstaudioiec61937.h
+GstAudio:function:gst_audio_iec61937_frame_size
+GstAudio:function:gst_audio_iec61937_payload
 
 # Gtk and lower layers
 #
