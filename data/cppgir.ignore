@@ -66,6 +66,9 @@ GstVideo:function:gst_video_blend
 # likewise missing G_BEGIN_DECLS in gstaudioiec61937.h
 GstAudio:function:gst_audio_iec61937_frame_size
 GstAudio:function:gst_audio_iec61937_payload
+# GstNtpClock is child of GstNetClientClock
+# but it uses the same C struct type
+GstNet:class:NtpClock
 
 # Gtk and lower layers
 #
