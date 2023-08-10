@@ -196,12 +196,22 @@ private:
     NamespaceGuard nsg(oss);
     nsg.push(ns);
     oss << "enum class " << name << " {\n";
+    std::set<std::string> names;
     for (const auto &n : node) {
       if (n.first == EL_MEMBER) {
         auto value = get_attribute(n.second, AT_CIDENTIFIER);
+        auto name = get_name(n.second);
+        // some enums/flags declare different names with same value
+        // which seems to confuse gobject-introspection
+        // (e.g. GstVideoFrameFlags, GstVideoBufferFlags, etc)
+        // and then they end up with repeated/duplicate name in GIR
+        // so let's only pick the first one of those
+        if (!std::get<1>(names.insert(name))) {
+          logger(Log::WARNING, "{} skipping duplicate {}", ctype, value);
+          continue;
+        }
         oss << indent
-            << fmt::format(
-                   "{} = {},\n", unreserve(toupper(get_name(n.second))), value);
+            << fmt::format("{} = {},\n", unreserve(toupper(name)), value);
       }
     }
     oss << "};\n\n";
