@@ -55,6 +55,10 @@ Gio:function:g_io_module_query
 # Gst
 Gst:.*:.*ERROR_SYSTEM
 Gst:.*:.*DebugFuncPtr
+# GstBase
+# actually macros, but with gtk-doc comment
+GstBase:method:gst_byte_writer_put_buffer
+GstBase:method:gst_bit_writer_get_remaining
 
 # Gtk and lower layers
 #
