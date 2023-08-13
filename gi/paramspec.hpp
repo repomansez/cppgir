@@ -178,8 +178,6 @@ struct declare_cpptype_of<GParamSpec>
 
 namespace GObject
 {
-enum class ParamFlags;
-
 class ParamSpec : public detail::WrapperBase<GParamSpec,
                       detail::GParamSpecFuncs, G_TYPE_PARAM>
 {
