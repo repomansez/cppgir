@@ -1,5 +1,7 @@
 #include "repository.hpp"
 
+#include "genutils.hpp"
+
 #include <regex>
 #include <set>
 #include <unordered_map>
@@ -235,7 +237,10 @@ Repository::add(const key_type &girname, const mapped_type::tree_type &n)
 
       // convert GIR qualification to namespace qualification
       static const std::regex re_qualify("\\.", std::regex::optimize);
-      auto cpptype = std::regex_replace(qualified, re_qualify, "::");
+      // enum cpptype is unreserve'd in type definition
+      auto cpptype = std::regex_replace(
+          (flags & TYPE_ENUM) ? qualify(unreserve(girname)) : qualified,
+          re_qualify, "::");
       assert(!(flags & TYPE_CLASS) || is_qualified(cpptype));
 
       // always top-level qualify ctype to avoid ns ambiguity

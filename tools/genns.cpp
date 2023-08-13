@@ -192,6 +192,9 @@ private:
       return;
     }
 
+    // enum name might end up matching (uppercase) define
+    name = unreserve(name);
+
     // otherwise generate enum
     NamespaceGuard nsg(oss);
     nsg.push(ns);
