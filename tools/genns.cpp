@@ -198,7 +198,11 @@ private:
     // otherwise generate enum
     NamespaceGuard nsg(oss);
     nsg.push(ns);
-    oss << "enum class " << name << " {\n";
+    // auto-adjust underlying type to avoid warnings;
+    // outside the range of underlying type ‘int’
+    // (no forward declare of enum in C, so type should be complete)
+    oss << fmt::format(
+        "enum class {} : std::underlying_type<{}>::type {{\n", name, ctype);
     std::set<std::string> names;
     for (const auto &n : node) {
       if (n.first == EL_MEMBER) {

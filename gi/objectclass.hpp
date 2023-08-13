@@ -41,7 +41,7 @@ namespace repository
 {
 namespace GObject
 {
-enum class SignalFlags;
+enum class SignalFlags : std::underlying_type<::GSignalFlags>::type;
 }
 } // namespace repository
 

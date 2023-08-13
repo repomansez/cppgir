@@ -11,7 +11,7 @@ namespace repository
 {
 namespace GObject
 {
-enum class ParamFlags;
+enum class ParamFlags : std::underlying_type<::GParamFlags>::type;
 }
 } // namespace repository
 
