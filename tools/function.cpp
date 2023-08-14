@@ -445,8 +445,12 @@ public:
             tinfo.first.cpptype, tinfo.second.cpptype, pname);
         unwrapsetup = fmt::format("auto & {} = {}", unwrapvar, pname);
       } else if ((flags & TYPE_LIST) || tinfo.zeroterminated) {
+        auto cpp_list = fmt::format("std::vector<{}>", tinfo.first.cpptype);
+        // NULL array and empty array (with a single NULL member) are distinct
+        if (ctx.options.optional && tinfo.zeroterminated && pinfo.nullable)
+          cpp_list = fmt::format("gi::optional<{}>", cpp_list);
         cpp_decl = fmt::format(
-            "const std::vector<{}> & {}", tinfo.first.cpptype, pname);
+            "const {} & {}", cpp_list, pname);
         auto ltype =
             (flags & TYPE_LIST)
                 ? ctype.substr(0, ctype.size() - 1)

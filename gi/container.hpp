@@ -311,6 +311,8 @@ struct list_unwrap_range
   // output specs
   typedef TargetList list_type;
   bool zeroterminated;
+  // null output (due to null input)
+  bool is_null;
 };
 
 template<typename TargetList, typename CppList>
@@ -319,14 +321,30 @@ list_unwrap_range<TargetList,
         const_iterator> inline make_list_unwrap_range(const CppList &l,
     bool zeroterminated = false)
 {
-  return {l.begin(), l.end(), zeroterminated};
+  return {l.begin(), l.end(), zeroterminated, false};
 }
+
+#if GI_OPTIONAL_CONTAINER
+template<typename TargetList, typename CppList>
+list_unwrap_range<TargetList,
+    typename CppList::
+        const_iterator> inline make_list_unwrap_range(const gi::
+                                                          optional<CppList> &l,
+    bool zeroterminated = false)
+{
+  if (!l) {
+    CppList dummy;
+    return {dummy.begin(), dummy.end(), zeroterminated, true};
+  }
+  return {l.value().begin(), l.value().end(), zeroterminated, false};
+}
+#endif
 
 template<typename T>
 list_unwrap_range<typename traits::ctype<T>::type,
     T *> inline make_list_unwrap_range(T *l, int size, bool zeroterminated)
 {
-  return {l, l + size, zeroterminated};
+  return {l, l + size, zeroterminated, false};
 }
 
 template<typename T>
@@ -334,7 +352,7 @@ list_unwrap_range<typename traits::ctype<T>::type,
     T *> inline make_list_unwrap_range(const T *l, int size,
     bool zeroterminated)
 {
-  return {(T *)l, (T *)l + size, zeroterminated};
+  return {(T *)l, (T *)l + size, zeroterminated, false};
 }
 
 // helper trait
@@ -372,6 +390,9 @@ unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer & /*t*/,
 
   // create with ownership; might be stolen later
   it_type it(nullptr, true);
+  // already done in case of null input/output
+  if (src.is_null)
+    return it;
   auto pass = src.begin_;
   for (; pass != src.end_; ++pass) {
     auto &el = *pass;
