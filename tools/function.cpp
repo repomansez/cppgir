@@ -1213,6 +1213,8 @@ public:
       // fixed signature
       sig_ctype.c_decl.push_back("GError ** error");
       sig_ptype.c_decl.push_back("GError ** error");
+      // stay in sync with parameters, even if empty
+      annotations.c_decl.push_back({});
       do_except = {
           ctx.options.expected ? opt_except::EXPECTED : opt_except::THROW,
           opt_except::GERROR};
