@@ -311,7 +311,7 @@ wrap_list(ListType *l, const Transfer &t, const int size = -1)
 {
   typedef typename std::decay<ListType>::type BListType;
   auto it = ListIterator<BListType>((BListType *)l, t.value != 0, size);
-  auto src = make_list_wrap_range<std::vector<ElCppType>>(std::move(it));
+  auto src = make_list_wrap_range<CppList>(std::move(it));
   return wrap(src, t, direction_out);
 }
 
