@@ -25,16 +25,19 @@ struct GObjectFuncs
   }
 };
 
-template<typename Funcs>
+template<typename Funcs, typename CType = void>
 class Wrapper
 {
 protected:
-  void *data_ = nullptr;
+  CType *data_ = nullptr;
 
-  static void *_ref(void *data) { return data ? Funcs::ref(data) : data; }
-  static void *_sink(void *data) { return data ? Funcs::sink(data) : data; }
-  static void *_float(void *data) { return data ? Funcs::float_(data) : data; }
-  static void _deleter(void *data)
+  static CType *_ref(CType *data) { return data ? Funcs::ref(data) : data; }
+  static CType *_sink(CType *data) { return data ? Funcs::sink(data) : data; }
+  static CType *_float(CType *data)
+  {
+    return data ? Funcs::float_(data) : data;
+  }
+  static void _deleter(CType *&data)
   {
     if (data)
       Funcs::free(data);
@@ -60,7 +63,7 @@ public:
     other.data_ = nullptr;
   }
 
-  explicit operator bool() { return (bool)data_; }
+  explicit operator bool() const { return (bool)data_; }
 
   Wrapper &operator=(const Wrapper &other)
   {
@@ -92,6 +95,9 @@ public:
   bool operator!=(const Wrapper &other) const { return data_ != other.data_; }
 
   bool operator!=(std::nullptr_t o) const { return data_ != o; }
+
+  CType *gobj_() { return this->data_; }
+  const CType *gobj_() const { return this->data_; }
 };
 
 class wrapper_tag

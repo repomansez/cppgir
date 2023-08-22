@@ -49,7 +49,6 @@ class SharedWrapper
 {
 public:
   typedef SharedWrapper self;
-  typedef CType BaseObjectType;
 
 protected:
   CType *data_ = nullptr;
@@ -58,7 +57,7 @@ public:
   CType *gobj_() { return data_; }
   const CType *gobj_() const { return data_; }
 
-  explicit operator bool() { return (bool)data_; }
+  explicit operator bool() const { return (bool)data_; }
 
   bool operator==(const SharedWrapper &other) const
   {
@@ -73,6 +72,13 @@ public:
   }
 
   bool operator!=(std::nullptr_t o) const { return data_ != o; }
+
+  CType *release_()
+  {
+    auto tmp = this->data_;
+    this->data_ = nullptr;
+    return tmp;
+  }
 };
 
 template<typename CppType, typename CType>
@@ -109,13 +115,11 @@ class BoxedWrapper : public SharedWrapper<CType>, public TagType
   typedef BoxedWrapper self;
 
 protected:
-  static void _deleter(CType *obj)
+  static void _deleter(CType *obj, ...)
   {
     if (obj)
       Funcs::free(obj);
   }
-
-  static void _dummy_deleter(CType *) {}
 
   static CType *_copy(const CType *obj)
   {
@@ -123,16 +127,11 @@ protected:
   }
 
 public:
+  typedef CType BaseObjectType;
+
   BoxedWrapper(CType *obj = nullptr) noexcept { this->data_ = obj; }
 
   CType *gobj_copy_() const { return _copy(this->gobj_()); }
-
-  CType *release_()
-  {
-    auto tmp = this->data_;
-    this->data_ = nullptr;
-    return tmp;
-  }
 
   // resulting casted type determines ownership
   template<typename Cpp>
@@ -165,7 +164,7 @@ class MoveWrapper : public Base
 public:
   using super::super;
 
-  ~MoveWrapper() { this->_deleter(this->data_); }
+  ~MoveWrapper() { this->_deleter(this->data_, static_cast<Base *>(this)); }
 
   MoveWrapper(const MoveWrapper &) = delete;
   MoveWrapper &operator=(const MoveWrapper &) = delete;
@@ -174,8 +173,8 @@ public:
   MoveWrapper &operator=(MoveWrapper &&o) noexcept
   {
     if (this != &o) {
-      this->_deleter(this->data_);
-      this->data_ = o.data_;
+      this->_deleter(this->data_, static_cast<Base *>(this));
+      (Base &)(*this) = std::move(o);
       o.data_ = nullptr;
     }
     return *this;
@@ -197,7 +196,9 @@ public:
   CopyWrapper &operator=(const CopyWrapper &o) noexcept
   {
     if (this != &o) {
-      this->_deleter(this->data_);
+      this->_deleter(this->data_, static_cast<Base *>(this));
+      if (sizeof(Base) > sizeof(this->data_))
+        (Base &)(*this) = std::move(o);
       this->data_ = this->_copy(o.data_);
     }
     return *this;
