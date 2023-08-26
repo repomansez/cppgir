@@ -1,7 +1,11 @@
 #ifndef GI_EXPECTED_HPP
 #define GI_EXPECTED_HPP
 
+#if __has_include("nonstd/expected.hpp")
 #include "nonstd/expected.hpp"
+#else
+#include <expected>
+#endif
 
 #include "base.hpp"
 #include "exception.hpp"
@@ -10,7 +14,11 @@ namespace gi
 {
 // alias so we might route to a std type some day ...
 template<typename T, typename E>
+#ifdef expected_lite_VERSION
 using expected = nonstd::expected<T, E>;
+#else
+using expected = std::expected<T, E>;
+#endif
 
 // standardize on glib error
 template<typename T>
@@ -18,6 +26,7 @@ using result = expected<T, repository::GLib::Error>;
 
 namespace detail
 {
+#ifdef expected_lite_VERSION
 inline nonstd::unexpected_type<repository::GLib::Error>
 make_unexpected(GError *error)
 {
@@ -31,6 +40,14 @@ make_unexpected(repository::GLib::Error error)
   assert(error);
   return nonstd::make_unexpected(std::move(error));
 }
+#else
+inline std::unexpected<repository::GLib::Error>
+make_unexpected(GError *error)
+{
+  assert(error);
+  return std::unexpected<repository::GLib::Error>(error);
+}
+#endif
 } // namespace detail
 
 // no forwarding reference; T must be non-reference type
