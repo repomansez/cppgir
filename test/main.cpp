@@ -1,6 +1,7 @@
 
 #include <iostream>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include "assert.h"
@@ -282,6 +283,10 @@ test_trait()
   static_assert(std::is_same<traits::reftype<GBoxedExample>::type,
                     GBoxedExampleRef>::value,
       "");
+  static_assert(
+      std::is_same<traits::cpptype<GBExample *, transfer_none_t>::type,
+          GBoxedExampleRef>::value,
+      "");
 
   static_assert(
       std::is_same<traits::ctype<GObject_::Object>::type, _GObject *>::value,
@@ -289,6 +294,8 @@ test_trait()
   static_assert(
       std::is_same<traits::cpptype<_GObject>::type, GObject_::Object>::value,
       "");
+
+  static_assert(std::is_same<traits::cpptype<bool>::type, bool>::value, "");
 
   static_assert(traits::gtype<int>::value, "");
   static_assert(traits::gtype<std::string>::value, "");
@@ -310,6 +317,26 @@ test_trait()
   static_assert(traits::is_type_complete<GBExample>::value, "");
   struct BlackBox;
   static_assert(!traits::is_type_complete<BlackBox>::value, "");
+
+  static_assert(
+      std::is_copy_constructible<GBoxedExample>::value == BOXED_COPY, "");
+  static_assert(
+      std::is_copy_assignable<GBoxedExample>::value == BOXED_COPY, "");
+  static_assert(std::is_move_constructible<GBoxedExample>::value, "");
+  static_assert(std::is_move_assignable<GBoxedExample>::value, "");
+
+  static_assert(std::is_copy_constructible<GBoxedExampleRef>::value, "");
+  static_assert(std::is_copy_assignable<GBoxedExampleRef>::value, "");
+
+  static_assert(
+      std::is_copy_constructible<CBoxedExample>::value == BOXED_COPY, "");
+  static_assert(
+      std::is_copy_assignable<CBoxedExample>::value == BOXED_COPY, "");
+  static_assert(std::is_move_constructible<CBoxedExample>::value, "");
+  static_assert(std::is_move_assignable<CBoxedExample>::value, "");
+
+  static_assert(std::is_copy_constructible<CBoxedExampleRef>::value, "");
+  static_assert(std::is_copy_assignable<CBoxedExampleRef>::value, "");
 }
 
 // test helper
@@ -531,251 +558,487 @@ test_wrap()
     std::swap(ob2, ob);
   }
 
-  { // containers
-    {
-      GList *l{};
-      l = g_list_append(l, gi_cpp_example_new());
-      auto v = detail::wrap_list<Derived>(l, transfer_full);
-      // l is gone now
-      l = nullptr;
-      assert(v.size() == 1);
-      assert(refcount(v[0].gobj_()) == 1);
-
-      auto liw = detail::make_list_unwrap_range<GList>(v);
-      auto li = unwrap(liw, transfer_container, direction_in);
-      l = li.gobj_(false);
-      assert(g_list_length(l) == 1);
-      assert(refcount(v[0].gobj_()) == 1);
-      // take over all again
-      auto v2 = detail::wrap_list<Derived>(l, transfer_none);
-      assert(v2.size() == 1);
-      assert(v2[0] == v[0]);
-      assert(refcount(v2[0].gobj_()) == 2);
-      auto liw2 = detail::make_list_unwrap_range<GSList>(v);
-      auto li2 = unwrap(liw2, transfer_none, direction_in);
-      auto l2 = li2.gobj_(false);
-      // still only refs in cpp lists
-      assert(refcount(v2[0].gobj_()) == 2);
-      assert(g_slist_length(l2) == 1);
-      // we have not stolen ownership, so iterators clean up lists
-    }
-
-    {
-      GList *l{};
-      auto v1 = detail::wrap_list<std::string>(l, transfer_full);
-      assert(v1.size() == 0);
-      auto lw = detail::make_list_unwrap_range<GList>(v1);
-      auto l2 = unwrap(lw, transfer_full, direction_in);
-      assert(l2.gobj_() == nullptr);
-    }
-
-    {
-      GList *l{};
-      l = g_list_append(l, gi_cpp_example_new());
-      auto src = detail::ListIterator<GList>(l, true, -1);
-      auto lr =
-          detail::make_list_wrap_range<std::vector<Derived>>(std::move(src));
-      auto v = wrap(lr, transfer_full, direction_out);
-      // l is gone now
-      l = nullptr;
-      assert(v.size() == 1);
-      assert(refcount(v[0].gobj_()) == 1);
-    }
-
-    {
-      GPtrArray *l = g_ptr_array_new();
-      g_ptr_array_add(l, gi_cpp_example_new());
-      auto v = detail::wrap_list<Derived>(l, transfer_full);
-      // l is gone now
-      l = nullptr;
-      assert(v.size() == 1);
-      assert(refcount(v[0].gobj_()) == 1);
-      auto lw = detail::make_list_unwrap_range<GPtrArray>(v);
-      auto l2 = unwrap(lw, transfer_none, direction_in);
-      assert(l2.gobj_()->len == 1);
-    }
-
-    {
-      int a[] = {3, 4}, b[2] = {0, 0};
-      auto src = detail::ListIterator<int>(a, false, G_N_ELEMENTS(a));
-      auto lr = detail::make_list_wrap_range(std::move(src), b);
-      wrap(lr, transfer_none, direction_out);
-      assert(b[0] == a[0]);
-      assert(b[1] == a[1]);
-    }
-
-    {
-      const char *s[]{"s1", "s2", nullptr};
-      auto src = detail::ListIterator<const char *>(s, false, -1);
-      auto lr = detail::make_list_wrap_range<std::vector<std::string>>(
-          std::move(src));
-      auto v = wrap(lr, transfer_none, direction_out);
-      assert(v.size() == 2);
-    }
-
-    {
-      std::vector<std::string> l1{"el1", "el2"};
-      // no element transfer to allow for return value auto cleanup
-      auto tl = detail::make_list_unwrap_range<GList>(l1, false);
-      unwrap(tl, transfer_container, direction_in);
-      auto tl2 = detail::make_list_unwrap_range<char *>(l1, false);
-      unwrap(tl2, transfer_container, direction_in);
-
-      int a[] = {2, 3};
-      auto ta = detail::make_list_unwrap_range(a, G_N_ELEMENTS(a), false);
-      unwrap(ta, transfer_full);
-    }
-
-    {
-      std::vector<std::string> l1{"el1", "el2"};
-      auto slw = detail::make_list_unwrap_range(l1.data(), l1.size(), true);
-      auto sl = unwrap(slw, transfer_none, direction_in);
-      const int len = g_strv_length(sl.data());
-      assert(len == 2);
-
-      const std::vector<std::string> cl1{"el1", "el2"};
-      auto cslw = detail::make_list_unwrap_range(cl1.data(), cl1.size(), true);
-      auto csl = unwrap(cslw, transfer_none, direction_in);
-      const int clen = g_strv_length(csl.data());
-      assert(clen == 2);
-
-      std::vector<int> l2{5, 7};
-      auto saw = detail::make_list_unwrap_range(l2.data(), l2.size(), false);
-      auto sa = unwrap(saw, transfer_full, direction_in);
-      assert(sa.data()[0] == l2[0]);
-      assert(sa.data()[1] == l2[1]);
-    }
-
-    {
-      int a[] = {2, 3};
-      std::vector<int> wa;
-      wa.resize(2);
-      detail::wrap_array(a, transfer_full, wa.size(), wa.data());
-      assert(wa[0] == a[0]);
-      assert(wa[1] == a[1]);
-
-      GObject *oa[] = {NULL};
-      std::vector<GObject_::Object> woa;
-      woa.resize(1);
-      detail::wrap_array(oa, transfer_full, woa.size(), woa.data());
-      assert(woa[0] == oa[0]);
-
-      const char *sa[] = {"s"};
-      std::vector<std::string> wsa;
-      wsa.resize(1);
-      detail::wrap_array(sa, transfer_none, wsa.size(), wsa.data());
-      assert(wsa[0] == sa[0]);
-    }
-
-    { // mainly compile check
-      gchar **l1 = g_strsplit("ab:cd:ef", ":", -1);
-      const int len = g_strv_length(l1);
-      assert(len == 3);
-      detail::wrap_list<std::string>(l1, transfer_full, len);
-      l1 = nullptr;
-      gint l2[] = {3, 5};
-      auto wl = detail::wrap_list<gint>(l2, transfer_none, 2);
-      assert(wl.size() == 2);
-      CDerived **l3{};
-      detail::wrap_list<Derived>(l3, transfer_none, 0);
-    }
-
-    const char *k1 = "key_1", *k2 = "key_2", *e1 = "entry_1", *e2 = "entry_2";
-    {
-      GHashTable *m =
-          g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
-      g_hash_table_insert(m, g_strdup(k1), g_strdup(e1));
-      g_hash_table_insert(m, g_strdup(k2), g_strdup(e2));
-      auto wm = detail::wrap_map<std::string, std::string>(m, transfer_full);
-      assert(wm.size() == 2);
-      assert(wm[k1] == e1);
-      assert(wm[k2] == e2);
-
-      auto it = unwrap(wm, transfer_full, direction_in);
-      auto t = it.gobj_(true);
-      assert(g_hash_table_size(t) == 2);
-      g_hash_table_unref(t);
-    }
-
-    {
-      GHashTable *m = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
-          (GDestroyNotify)gi_cpp_cbexample_free);
-      g_hash_table_insert(m, g_strdup(k1), gi_cpp_cbexample_new());
-      g_hash_table_insert(m, g_strdup(k2), gi_cpp_cbexample_new());
-      auto wm = detail::wrap_map<std::string, CBoxedExample>(m, transfer_full);
-      assert(wm.size() == 2);
-
-      auto it = unwrap(std::move(wm), transfer_full, direction_in);
-      auto t = it.gobj_(true);
-      assert(g_hash_table_size(t) == 2);
-      g_hash_table_unref(t);
-    }
-
-    {
-      GHashTable *m1 = g_hash_table_new_full(
-          g_str_hash, g_str_equal, g_free, g_object_unref);
-      CDerived *ob = gi_cpp_example_new();
-      g_hash_table_insert(m1, g_strdup(k1), g_object_ref(ob));
-      auto wm1 = detail::wrap_map<std::string, Derived>(m1, transfer_none);
-      assert(wm1.size() == 1);
-      assert(refcount(wm1[k1].gobj_()) == 3);
-      wm1.clear();
-      assert(refcount(ob) == 2);
-      g_hash_table_unref(m1);
-      assert(refcount(ob) == 1);
-      g_object_unref(ob);
-
-      wm1[k1] = Derived();
-      wm1[k2] = wm1[k1];
-      auto it = unwrap(wm1, transfer_full, direction_in);
-      auto t = it.gobj_(true);
-      assert(g_hash_table_size(t) == 2);
-      g_hash_table_unref(t);
-    }
-
-    {
-      GList *l{};
-      auto *ex = gi_cpp_gbexample_new();
-      l = g_list_append(l, ex);
-      auto src = detail::ListIterator<GList>(l, true, -1);
-      auto lr = detail::make_list_wrap_range<std::vector<GBoxedExampleRef>>(
-          std::move(src));
-      auto v = wrap(lr, transfer_container, direction_out);
-      // l is gone now
-      l = nullptr;
-      assert(v.size() == 1);
-      // but the element is still there
-      g_boxed_free(GI_CPP_TYPE_BOXED_EXAMPLE, ex);
-    }
-    { // likewise with full transfer
-      GList *l{};
-      auto *ex = gi_cpp_gbexample_new();
-      l = g_list_append(l, ex);
-      auto src = detail::ListIterator<GList>(l, true, -1);
-      auto lr = detail::make_list_wrap_range<std::vector<GBoxedExample>>(
-          std::move(src));
-      auto v = wrap(lr, transfer_full, direction_out);
-      // l is gone now
-      l = nullptr;
-      assert(v.size() == 1);
-      assert(v[0].gobj_() == ex);
-      auto tl = detail::make_list_unwrap_range<GList>(std::move(v), false);
-      // revive list
-      auto li = unwrap(tl, transfer_full, direction_in);
-      // v should be empty now
-      assert(v.size() == 1);
-      assert(!v[0]);
-      // should be in l
-      assert(li.gobj_()->data == ex);
-      // li iterator handles list cleanup, but element needs cleaning here
-      g_boxed_free(GI_CPP_TYPE_BOXED_EXAMPLE, ex);
-    }
-  }
-
   {
     // paramspec
     auto pspec = GObject_::ParamSpec::new_<int>("p", "p", "p", 0, 10);
     // is otherwise similar to property and is tested there further
+  }
+
+  { // wrap_to
+    int x = 5;
+    auto y = wrap_to<int>(x, transfer_none, direction_out);
+    assert(x == y);
+    wrap_to<std::string>("x", transfer_none, direction_in);
+  }
+}
+
+using gi::detail::Collection;
+using gi::detail::CollectionHolder;
+
+namespace collection_helpers
+{
+struct LVHandler
+{
+  template<typename T>
+  T &f(T &t)
+  {
+    return t;
+  }
+};
+
+struct RVHandler
+{
+  template<typename T>
+  T &&f(T &t)
+  {
+    return std::move(t);
+  }
+};
+
+template<typename ListType, typename T, typename Transfer>
+using CollectionProxy =
+    Collection<ListType, typename traits::ctype<T>::type, Transfer>;
+
+template<typename ListType, typename T, typename Transfer>
+using CollectionHolderProxy =
+    CollectionHolder<ListType, typename traits::ctype<T>::type, Transfer>;
+
+std::string
+get_value(std::string &x)
+{
+  return x;
+}
+
+template<typename T>
+auto
+get_value(T &x) -> decltype(unwrap(x, transfer_none, direction_in))
+{
+  return unwrap(x, transfer_none, direction_in);
+}
+
+template<template<typename, typename, typename> class CT = CollectionProxy,
+    typename CppType, typename Transfer, typename LVRHandler>
+void
+check_collection(std::vector<CppType> &&v, const Transfer &t, LVRHandler h)
+{
+  // collect size
+  const auto VS = v.size();
+  // and (internal) value for later check
+  using VT = decltype(get_value(v.front()));
+  std::vector<VT> baseline;
+  auto get_values = [&v] {
+    decltype(baseline) out;
+    for (auto &val : v)
+      out.push_back(get_value(val));
+    return out;
+  };
+  baseline = get_values();
+  auto do_check = [&get_values, &baseline]() {
+    auto current = get_values();
+    assert(current == baseline);
+  };
+
+  // various trips through variations
+  CT<::GList, CppType, Transfer> l{h.f(v)};
+  static constexpr bool is_sub = std::is_same<decltype(l),
+      CollectionHolderProxy<::GList, CppType, Transfer>>::value;
+  static_assert(is_sub || (sizeof(l) == sizeof(::GList *)), "");
+  v = std::move(l);
+  assert(!l);
+  assert(v.size() == VS);
+  do_check();
+  l = h.f(v);
+  v = std::move(l);
+  assert(!l);
+  assert(v.size() == VS);
+  do_check();
+  CT<::GSList, CppType, Transfer> sl{h.f(v)};
+  static_assert(is_sub || (sizeof(l) == sizeof(::GSList *)), "");
+  v = std::move(sl);
+  assert(!sl);
+  assert(v.size() == VS);
+  do_check();
+  sl = h.f(v);
+  v = std::move(sl);
+  assert(!sl);
+  assert(v.size() == VS);
+  do_check();
+  CT<::GPtrArray, CppType, Transfer> pa{h.f(v)};
+  static_assert(is_sub || (sizeof(l) == sizeof(::GPtrArray *)), "");
+  v = std::move(pa);
+  assert(!pa);
+  assert(v.size() == VS);
+  do_check();
+  pa = h.f(v);
+  v = std::move(pa);
+  assert(!pa);
+  assert(v.size() == VS);
+  do_check();
+  CT<DSpan, CppType, Transfer> da{h.f(v)};
+  v = std::move(da);
+  assert(!da);
+  assert(v.size() == VS);
+  do_check();
+  da = h.f(v);
+  v = std::move(da);
+  assert(!da);
+  assert(v.size() == VS);
+  do_check();
+  CT<ZTSpan, CppType, Transfer> za{h.f(v)};
+  v = std::move(za);
+  assert(!za);
+  za = h.f(v);
+  v = std::move(za);
+  assert(!za);
+  assert(v.size() == VS);
+  do_check();
+  l = h.f(v);
+  // temporarily use a separate sv
+  // (so v can keep its elements alive, e.g. std::string case)
+  std::vector<CppType> sv;
+  sv.resize(VS);
+  std::move(l).move_to(sv.data());
+  assert(!l);
+  v = std::move(sv);
+  sv.clear();
+  do_check();
+  // in case of holder; l has ownership here (so none wrap/unwrap below ok)
+  l = h.f(v);
+  auto lu = unwrap(std::move(l), t, direction_in);
+  assert(!l || !t.value);
+  // last part; always need to wrap to a basic wrapper
+  using WrapTypeL = CollectionProxy<::GList, CppType, Transfer>;
+  auto ln = wrap_to<WrapTypeL>(lu, t, direction_in);
+  assert(lu == ln.gobj_());
+  v = std::move(ln);
+  do_check();
+  pa = h.f(v);
+  auto pau = unwrap(std::move(pa), t, direction_in);
+  assert(!pa || !t.value);
+  // ref'ed case, so it can always take ownership
+  using WrapTypeA = CollectionProxy<::GPtrArray, CppType, Transfer>;
+  auto pan = wrap_to<WrapTypeA>(pau, t, direction_in);
+  assert(pau == pan.gobj_());
+}
+
+template<template<typename, typename, typename> class CT = CollectionProxy,
+    typename CppKey, typename CppType, typename Transfer, typename LVRHandler>
+void
+check_collection(std::map<CppKey, CppType> &&v, const Transfer &t, LVRHandler h)
+{
+  const auto VS = v.size();
+  using VT = decltype(get_value(v.begin()->second));
+  std::map<CppKey, VT> baseline;
+  auto get_values = [](auto &c) {
+    decltype(baseline) out;
+    for (auto &val : c)
+      out[val.first] = get_value(val.second);
+    return out;
+  };
+  baseline = get_values(v);
+  auto do_check = [&get_values, &baseline](auto &c) {
+    auto current = get_values(c);
+    assert(current == baseline);
+  };
+
+  CT<::GHashTable, std::pair<CppKey, CppType>, Transfer> l{h.f(v)};
+  static constexpr bool is_sub = std::is_same<decltype(l),
+      CollectionHolderProxy<::GHashTable, std::pair<CppKey, CppType>,
+          Transfer>>::value;
+  static_assert(is_sub || (sizeof(l) == sizeof(::GHashTable *)), "");
+  v = std::move(l);
+  assert(!l);
+  assert(v.size() == VS);
+  do_check(v);
+  l = h.f(v);
+  v = std::move(l);
+  assert(!l);
+  assert(v.size() == VS);
+  do_check(v);
+  l = h.f(v);
+  std::unordered_map<std::string, CppType> w;
+  w = std::move(l);
+  assert(!l);
+  assert(w.size() == VS);
+  do_check(w);
+  // in case of holder; l has ownership here (so none wrap/unwrap below ok)
+  l = h.f(w);
+  auto lu = unwrap(std::move(l), t, direction_in);
+  assert(!l || !t.value);
+  // last part; always need to wrap to a basic wrapper
+  using WrapType =
+      CollectionProxy<::GHashTable, std::pair<CppKey, CppType>, Transfer>;
+  auto ln = wrap_to<WrapType>(lu, t, direction_in);
+  assert(lu == ln.gobj_());
+}
+
+template<typename ListType, typename Transfer>
+static void
+check_collection_null()
+
+{ // check nullptr cases
+  // type not relevant in these cases
+  using BT = CDerived *;
+  std::vector<Derived> bv;
+  Transfer t;
+  {
+    auto ln =
+        wrap_to<Collection<ListType, BT, Transfer>>((ListType *)(nullptr), t);
+    assert(!ln);
+    ln = nullptr;
+    assert(!ln);
+    bv = std::move(ln);
+    assert(bv.empty());
+  }
+}
+
+} // namespace collection_helpers
+
+void
+test_collection()
+{
+  using namespace collection_helpers;
+
+  auto make_object = [] {
+    return wrap(gi_cpp_example_new(), transfer_full, direction_in);
+  };
+
+  auto make_box = []() -> GBoxedExample {
+    return wrap(gi_cpp_gbexample_new(), transfer_full, direction_in);
+  };
+
+  { // init list construction
+    CollectionProxy<::GPtrArray, Derived, transfer_full_t> coll_pa{
+        make_object(), make_object()};
+    assert(coll_pa.size() == 2);
+    CollectionProxy<gi::DSpan, int, transfer_full_t> coll_da{2, 3, 4};
+    assert(coll_da.size() == 3);
+#if 0
+    // will not work, since not copyable
+    CollectionProxy<gi::ZTSpan, GBoxedExample, transfer_full_t> coll_za{
+        make_box()};
+    assert(coll_za.size() == 1);
+    // but neither will the following
+    std::vector<std::unique_ptr<int>> x{std::make_unique<int>(5)};
+#endif
+  }
+
+  // full
+  { // object
+    std::vector<Derived> v{make_object(), make_object()};
+    check_collection(std::move(v), transfer_full, LVHandler());
+    // map
+    std::map<std::string, Derived> m{
+        {"x", make_object()}, {"y", make_object()}};
+    check_collection(std::move(m), transfer_full, LVHandler());
+  }
+  { // non-copyable boxed
+    std::vector<GBoxedExample> v;
+    v.push_back(make_box());
+    v.push_back(make_box());
+    check_collection(std::move(v), transfer_full, RVHandler());
+    // map
+    std::map<std::string, GBoxedExample> m;
+    m["x"] = make_box();
+    m["y"] = make_box();
+    check_collection(std::move(m), transfer_full, RVHandler());
+  }
+  { // string
+    std::vector<std::string> v{"foo", "bar"};
+    check_collection(std::move(v), transfer_full, LVHandler());
+    // map
+    std::map<std::string, std::string> m{{"x", "foo"}, {"y", "bar"}};
+    check_collection(std::move(m), transfer_full, LVHandler());
+  }
+  { // plain
+    std::vector<int> v{2, 3};
+    auto w = v;
+    Collection<gi::DSpan, int, transfer_full_t> da{v.data(), v.size()};
+    v = std::move(da);
+    assert(!da);
+    assert(v == w);
+    da = v;
+    std::move(da).move_to(v.data());
+    assert(v == w);
+  }
+
+  // container
+  { // object
+    std::vector<Derived> v{make_object(), make_object()};
+    // hold item ownership as they are moved about
+    auto t = v;
+    check_collection(std::move(v), transfer_container, LVHandler());
+    // map
+    std::map<std::string, Derived> m{
+        {"x", make_object()}, {"y", make_object()}};
+    auto tm = m;
+    check_collection(std::move(m), transfer_container, LVHandler());
+  }
+  { // copyable ref boxed
+    std::vector<GBoxedExample> v;
+    v.push_back(make_box());
+    v.push_back(make_box());
+    std::vector<GBoxedExampleRef> w{v.begin(), v.end()};
+    check_collection(std::move(w), transfer_container, LVHandler());
+    // map
+    std::map<std::string, GBoxedExampleRef> m{
+        {"x", v.front()}, {"y", v.back()}};
+    check_collection(std::move(m), transfer_container, LVHandler());
+  }
+  { // string
+    std::vector<std::string> v{"foo", "bar"};
+    check_collection(std::move(v), transfer_container, LVHandler());
+    // map
+    std::map<std::string, std::string> m{{"x", "foo"}, {"y", "bar"}};
+    check_collection(std::move(m), transfer_container, LVHandler());
+  }
+  { // plain
+    std::vector<CppEnum> v{CppEnum::VALUE_0, CppEnum::VALUE_1};
+    auto w = v;
+    CollectionProxy<gi::DSpan, CppEnum, transfer_container_t> da{
+        v.data(), v.size()};
+    v = std::move(da);
+    assert(!da);
+    assert(v == w);
+    da = v;
+    std::move(da).move_to(v.data());
+    assert(v == w);
+  }
+
+  // none
+  {
+    static_assert(!std::is_copy_constructible<
+                      CollectionHolder<::GList, CDerived *>>::value,
+        "");
+    static_assert(std::is_move_constructible<
+                      CollectionHolder<::GList, CDerived *>>::value,
+        "");
+  }
+  // parameter helper should behave much as a dynamic container transfer
+  { // object
+    std::vector<Derived> v{make_object(), make_object()};
+    // hold item ownership as they are moved about
+    auto t = v;
+    check_collection<CollectionHolderProxy>(
+        std::move(v), transfer_none, LVHandler());
+    // map
+    std::map<std::string, Derived> m{
+        {"x", make_object()}, {"y", make_object()}};
+    auto tm = m;
+    check_collection<CollectionHolderProxy>(
+        std::move(m), transfer_none, LVHandler());
+  }
+  { // copyable ref boxed
+    std::vector<GBoxedExample> v;
+    v.push_back(make_box());
+    v.push_back(make_box());
+    std::vector<GBoxedExampleRef> w{v.begin(), v.end()};
+    check_collection<CollectionHolderProxy>(
+        std::move(w), transfer_none, LVHandler());
+    // map
+    std::map<std::string, GBoxedExampleRef> m{
+        {"x", v.front()}, {"y", v.back()}};
+    check_collection<CollectionHolderProxy>(
+        std::move(m), transfer_none, LVHandler());
+  }
+  { // string
+    std::vector<std::string> v{"foo", "bar"};
+    check_collection<CollectionHolderProxy>(
+        std::move(v), transfer_none, LVHandler());
+    // map
+    std::map<std::string, std::string> m{{"x", "foo"}, {"y", "bar"}};
+    check_collection<CollectionHolderProxy>(
+        std::move(m), transfer_none, LVHandler());
+  }
+
+  // some other array cases
+  {
+    std::array<const char *, 2> sa{{"x", "y"}};
+    Collection<gi::DSpan, char *, transfer_none_t> sc;
+    sc = wrap_to<decltype(sc)>(sa.data(), sa.size(), transfer_none);
+    assert(sc.gobj_() == sa.data());
+    auto usa = unwrap(sc, transfer_none);
+    assert(usa == sa.data());
+  }
+  {
+    std::array<int, 2> a{3, 4};
+    CollectionHolderProxy<gi::DSpan, int, transfer_none_t> ac{
+        a.data(), a.size()};
+    // optimization applies
+    assert(ac.gobj_() == a.data());
+    assert(ac._size() == a.size());
+    auto rc = ac.gobj_();
+    auto uac = unwrap(std::move(ac), transfer_none);
+    assert(rc == uac);
+    for (int i : {0, 1})
+      assert(uac[i] = a[i]);
+    ac = wrap_to<decltype(ac)>(uac, a.size(), transfer_none);
+    assert(ac.gobj_() == uac);
+  }
+  {
+    std::array<int, 2> a{5, 6};
+    // allocate new array
+    Collection<gi::DSpan, int, transfer_full_t> ac{a.data(), a.size()};
+    assert(ac.gobj_() != a.data());
+    assert(ac._size() == a.size());
+    auto rc = ac.gobj_();
+    auto uac = unwrap(std::move(ac), transfer_full);
+    // now owned by uac above
+    assert(!ac);
+    assert(rc == uac);
+    for (int i : {0, 1})
+      assert(uac[i] = a[i]);
+    // transfer full to ac again
+    ac = wrap_to<decltype(ac)>(uac, a.size(), transfer_full);
+    assert(ac.gobj_() == uac);
+  }
+
+  { // check GHashTable transfer_none hack
+    using VT = std::pair<char *, char *>;
+    using TT = gi::CollectionParameter<::GHashTable, VT, transfer_none_t>;
+    static_assert(
+        std::is_same<TT,
+            gi::detail::Collection<::GHashTable, VT, transfer_full_t>>::value,
+        "");
+    // should work for refcnt case
+    TT t;
+    unwrap(t, transfer_none);
+    // also check null handling
+    assert(!t);
+    t = nullptr;
+    assert(!t);
+    std::map<std::string, std::string> m = std::move(t);
+    assert(m.empty());
+  }
+
+  { // nullptr handling
+    check_collection_null<::GList, transfer_full_t>();
+    check_collection_null<::GList, transfer_none_t>();
+    check_collection_null<::GSList, transfer_full_t>();
+    check_collection_null<::GSList, transfer_none_t>();
+    check_collection_null<::GPtrArray, transfer_full_t>();
+    check_collection_null<::GPtrArray, transfer_none_t>();
+    // array cases
+    using BT = int;
+    std::vector<int> bv;
+    {
+      auto ln = wrap_to<Collection<ZTSpan, BT, transfer_full_t>>(
+          (BT *)(nullptr), transfer_full);
+      assert(!ln);
+      ln = nullptr;
+      assert(!ln);
+      bv = std::move(ln);
+      assert(bv.empty());
+    }
+    {
+      auto ln = wrap_to<Collection<DSpan, BT, transfer_none_t>>(
+          (BT *)(nullptr), transfer_none);
+      assert(!ln);
+      ln = nullptr;
+      assert(!ln);
+      bv = std::move(ln);
+      assert(bv.empty());
+    }
   }
 }
 
@@ -1648,6 +1911,7 @@ main(int argc, char *argv[])
 
   test_trait();
   test_wrap();
+  test_collection();
   test_exception();
   test_enumflag();
   test_value();

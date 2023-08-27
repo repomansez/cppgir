@@ -15,230 +15,6 @@ namespace detail
 {
 // helpers
 
-template<typename T, typename D>
-struct owned_pointer
-{
-  T *p_;
-  mutable bool own_;
-
-  owned_pointer(T *_p, bool _own) : p_(_p), own_(_own) {}
-
-  owned_pointer(owned_pointer &&other)
-  {
-    memcpy(this, &other, sizeof(*this));
-    other.own_ = false;
-  }
-
-  ~owned_pointer()
-  {
-    if (own_)
-      D::free(p_);
-  }
-
-  T *gobj_(bool steal = false) const
-  {
-    if (steal)
-      own_ = false;
-    return p_;
-  }
-};
-
-// list
-
-template<typename ListType>
-struct list_operations : public std::false_type
-{
-  static void free(ListType *p) { g_free((gpointer)p); }
-};
-
-template<>
-struct list_operations<GPtrArray> : public std::false_type
-{
-  static void free(GPtrArray *p) { g_ptr_array_free(p, TRUE); }
-};
-
-template<>
-struct list_operations<GList> : public std::true_type
-{
-  typedef GList list_type;
-  static gpointer next(list_type *&it)
-  {
-    auto result = it->data;
-    it = g_list_next(it);
-    return result;
-  }
-  static void push(list_type *&it, gpointer p)
-  {
-    it = g_list_append(it, p);
-    it = g_list_last(it);
-  }
-  static void free(list_type *&l) { g_list_free(l); }
-};
-
-template<>
-struct list_operations<GSList> : public std::true_type
-{
-  typedef GSList list_type;
-  static gpointer next(list_type *&it)
-  {
-    auto result = it->data;
-    it = g_slist_next(it);
-    return result;
-  }
-  static void push(list_type *&it, gpointer p)
-  {
-    it = g_slist_append(it, p);
-    it = g_slist_last(it);
-  }
-  static void free(list_type *&l) { g_slist_free(l); }
-};
-
-// generic case; T is plain array base type
-// (that is, wrapping T[] where T e.g. char* or gint, etc)
-template<typename T, typename Enable = void>
-struct ListIterator : private noncopyable,
-                      public owned_pointer<T, list_operations<T>>
-{
-  typedef owned_pointer<T, list_operations<T>> super_type;
-  typedef T value_type;
-
-  T *it_;
-  // negative if zero-terminated
-  int size_;
-  // alloc'ed capacity
-  int alloc_;
-
-  ListIterator(T *_l, bool _own, int _size = 0)
-      : super_type(_l, _own), it_(_l), size_(_size), alloc_(0)
-  {}
-
-  explicit operator bool()
-  {
-    return this->p_ && (size_ < 0 ? !!(*it_) : it_ - this->p_ < size_);
-  }
-
-  T next() { return *(it_++); }
-
-  void push(value_type p)
-  {
-    // should not push on data that was not alloc'ed here
-    // (i.e. either bool() and next() are used, either push())
-    assert(!this->p_ || alloc_);
-    // old-fashioned way
-    if ((it_ - this->p_) == alloc_) {
-      auto nalloc = 2 * (alloc_ + 1);
-      this->p_ = (T *)g_realloc_n(this->p_, nalloc, sizeof(T));
-      it_ = this->p_ + size_;
-      alloc_ = nalloc;
-    }
-    *it_ = p;
-    ++it_;
-    size_ = it_ - this->p_;
-  }
-
-  T *data(bool steal = false) const { return this->gobj_(steal); }
-
-  size_t size() const { return size_; }
-};
-
-// GPtrArray specialization
-template<>
-struct ListIterator<GPtrArray, void>
-    : private noncopyable,
-      public owned_pointer<GPtrArray, list_operations<GPtrArray>>
-{
-  typedef GPtrArray ListType;
-  typedef owned_pointer<ListType, list_operations<ListType>> super_type;
-  typedef gpointer value_type;
-
-  guint index_;
-
-  ListIterator(ListType *_l, bool _own, int = 0)
-      : super_type(_l, _own), index_(0)
-  {}
-
-  explicit operator bool() { return index_ < p_->len; }
-
-  gpointer next() { return g_ptr_array_index(p_, index_++); }
-
-  void push(gpointer p)
-  {
-    if (!p_)
-      p_ = g_ptr_array_new();
-    g_ptr_array_add(p_, p);
-    ++index_;
-  }
-};
-
-template<typename ListType>
-struct ListIterator<ListType,
-    typename std::enable_if<list_operations<ListType>::value>::type>
-    : private noncopyable,
-      public owned_pointer<ListType, list_operations<ListType>>
-{
-  typedef owned_pointer<ListType, list_operations<ListType>> super_type;
-  typedef gpointer value_type;
-  typedef list_operations<ListType> ops_type;
-
-  ListType *it_;
-
-  ListIterator(ListType *_l, bool _own, int = 0) : super_type(_l, _own), it_(_l)
-  {}
-
-  explicit operator bool() { return it_ != nullptr; }
-
-  gpointer next() { return ops_type::next(it_); }
-
-  void push(gpointer p)
-  {
-    ops_type::push(it_, p);
-    if (!this->p_)
-      this->p_ = it_;
-  }
-};
-
-// target is a container type
-template<typename TargetList, typename SourceListIt>
-struct list_wrap_range
-{
-  typedef TargetList list_type;
-  typedef typename TargetList::value_type value_type;
-  SourceListIt src;
-};
-
-template<typename TargetList, typename SourceListIt>
-list_wrap_range<TargetList, SourceListIt> inline make_list_wrap_range(
-    SourceListIt &&_src)
-{
-  // no lvalue deduction
-  static_assert(
-      !std::is_reference<SourceListIt>::value, "need rvalue argument");
-  return list_wrap_range<TargetList, SourceListIt>{std::move(_src)};
-}
-
-// target is a specified plain array
-template<typename T, typename SourceListIt>
-struct list_wrap_range<T *, SourceListIt>
-{
-  typedef T *list_type;
-  typedef T value_type;
-  SourceListIt src;
-  T *dest;
-};
-
-template<typename T, typename SourceListIt>
-list_wrap_range<T *, SourceListIt> inline make_list_wrap_range(
-    SourceListIt &&_src, T *dest)
-{
-  // no lvalue deduction
-  static_assert(
-      !std::is_reference<SourceListIt>::value, "need rvalue argument");
-  // caller responsible for proper fit of src in dest
-  // so at least source can not be zero-terminated
-  assert(_src.size() >= 0);
-  return list_wrap_range<T *, SourceListIt>{std::move(_src), dest};
-}
-
 // element unwrap cast helper;
 // element reference type depends on container reference type
 // lvalue
@@ -256,286 +32,6 @@ cast_ref(T &&el, std::false_type)
   return std::move(el);
 }
 
-// loop helper
-template<typename CppType, typename TargetIt, typename SourceListIt,
-    typename Transfer, typename Direction>
-void
-wrap_loop(TargetIt &dest, SourceListIt &src, const Transfer & /*t*/,
-    const Direction &dir)
-{
-  typedef typename traits::ctype<CppType>::type ElCType;
-  typedef typename element_transfer<Transfer>::type ElTransfer;
-  ElTransfer el_transfer;
-
-  while (src) {
-    // could have const char** or so, so let's (const) cast the hard way
-    *dest = wrap((ElCType)(src.next()), el_transfer, dir);
-    ++dest;
-  }
-}
-
-template<typename TargetList, typename SourceListIt, typename Transfer,
-    typename Direction>
-TargetList
-wrap(list_wrap_range<TargetList, SourceListIt> &r, const Transfer &t,
-    const Direction &dir)
-{
-  // validation check; no transfer full to a reftype
-  using DestType =
-      typename list_wrap_range<TargetList, SourceListIt>::value_type;
-  static_assert(!(std::is_same<Transfer, transfer_full_t>::value &&
-                    traits::is_reftype<DestType>::value),
-      "full transfer to reftype");
-
-  TargetList result;
-  auto it = std::back_inserter(result);
-  wrap_loop<typename TargetList::value_type>(it, r.src, t, dir);
-  return result;
-}
-
-// specialized case
-template<typename T, typename SourceListIt, typename Transfer,
-    typename Direction>
-void
-wrap(list_wrap_range<T *, SourceListIt> &r, const Transfer &t,
-    const Direction &dir)
-{
-  wrap_loop<T>(r.dest, r.src, t, dir);
-}
-
-// code generation convenience helper
-template<typename ElCppType, typename ListType,
-    typename CppList = std::vector<ElCppType>, typename Transfer>
-CppList
-wrap_list(ListType *l, const Transfer &t, const int size = -1)
-{
-  typedef typename std::decay<ListType>::type BListType;
-  auto it = ListIterator<BListType>((BListType *)l, t.value != 0, size);
-  auto src = make_list_wrap_range<CppList>(std::move(it));
-  return wrap(src, t, direction_out);
-}
-
-template<typename CType, typename Transfer,
-    typename CppType = typename traits::cpptype<CType>::type>
-void
-wrap_array(CType *l, const Transfer &t, int size, CppType *output)
-{
-  // other code handles ownership here
-  auto it = ListIterator<CType>(l, false, size);
-  auto src = make_list_wrap_range(std::move(it), output);
-  return wrap(src, t, direction_out);
-}
-
-// helper type to capture input cpp and desired output
-template<typename TargetList, typename Iterator,
-    typename LValReference = std::true_type>
-struct list_unwrap_range
-{
-  // input data
-  Iterator begin_, end_;
-  // output specs
-  typedef TargetList list_type;
-  bool zeroterminated;
-  // null output (due to null input)
-  bool is_null;
-};
-
-template<typename TargetList, typename CppList>
-list_unwrap_range<TargetList,
-    typename CppList::
-        const_iterator> inline make_list_unwrap_range(const CppList &l,
-    bool zeroterminated = false)
-{
-  return {l.begin(), l.end(), zeroterminated, false};
-}
-
-template<typename TargetList, typename CppList>
-list_unwrap_range<TargetList, typename CppList::iterator,
-    std::false_type> inline make_list_unwrap_range(CppList &&l,
-    bool zeroterminated = false)
-{
-  return {l.begin(), l.end(), zeroterminated, false};
-}
-
-#if GI_OPTIONAL_CONTAINER
-template<typename TargetList, typename CppList>
-list_unwrap_range<TargetList,
-    typename CppList::
-        const_iterator> inline make_list_unwrap_range(const gi::
-                                                          optional<CppList> &l,
-    bool zeroterminated = false)
-{
-  if (!l) {
-    CppList dummy;
-    return {dummy.begin(), dummy.end(), zeroterminated, true};
-  }
-  return {l.value().begin(), l.value().end(), zeroterminated, false};
-}
-
-template<typename TargetList, typename CppList>
-list_unwrap_range<TargetList, typename CppList::iterator,
-    std::false_type> inline make_list_unwrap_range(gi::optional<CppList> &&l,
-    bool zeroterminated = false)
-{
-  if (!l) {
-    CppList dummy;
-    return {dummy.begin(), dummy.end(), zeroterminated, true};
-  }
-  return {l.value().begin(), l.value().end(), zeroterminated, false};
-}
-#endif
-
-template<typename T>
-list_unwrap_range<typename traits::ctype<T>::type,
-    T *> inline make_list_unwrap_range(T *l, int size, bool zeroterminated)
-{
-  return {l, l + size, zeroterminated, false};
-}
-
-template<typename T>
-list_unwrap_range<typename traits::ctype<T>::type,
-    T *> inline make_list_unwrap_range(const T *l, int size,
-    bool zeroterminated)
-{
-  return {(T *)l, (T *)l + size, zeroterminated, false};
-}
-
-// helper trait
-template<typename T, typename Enable = void>
-struct is_plain_array_range : public std::false_type
-{};
-
-template<typename T, typename Iterator, typename LV>
-struct is_plain_array_range<list_unwrap_range<T, Iterator, LV>,
-    typename std::enable_if<
-        traits::is_plain<T>::value &&
-        std::is_same<T,
-            typename std::iterator_traits<Iterator>::value_type>::value>::type>
-    : public std::true_type
-{};
-
-typedef list_unwrap_range<guint8, std::vector<guint8>::const_iterator> TT;
-static_assert(is_plain_array_range<TT>::value, "");
-
-template<typename ListType, typename Iterator, typename LVR, typename Transfer,
-    typename Direction = direction_t,
-    typename BListType = typename std::decay<ListType>::type,
-    typename std::enable_if<!is_plain_array_range<
-        list_unwrap_range<ListType, Iterator, LVR>>::value>::type * = nullptr>
-ListIterator<BListType>
-unwrap(list_unwrap_range<ListType, Iterator, LVR> &src, const Transfer & /*t*/,
-    const Direction &dir = direction_dummy)
-{
-  typedef ListIterator<BListType> it_type;
-  // those are definitely meant for the optimized version below
-  static_assert(!std::is_arithmetic<typename it_type::value_type>::value,
-      "unexpected type");
-  typedef typename element_transfer<Transfer>::type ElTransfer;
-  ElTransfer el_transfer;
-
-  // create with ownership; might be stolen later
-  it_type it(nullptr, true);
-  // already done in case of null input/output
-  if (src.is_null)
-    return it;
-  auto pass = src.begin_;
-  for (; pass != src.end_; ++pass) {
-    auto &el = *pass;
-    typedef decltype(unwrap(el, el_transfer, dir)) el_type;
-    // only pointer-like entries expected for (G)List and friends
-    // (but anything goes for a plain array)
-    static_assert(
-        !list_operations<ListType>::value || std::is_pointer<el_type>::value,
-        "expected pointer type");
-    // runtime nor GValue cares about const stuff
-    // NOTE move will really only have an effect if el is non-const
-    it.push((typename it_type::value_type)(unwrap(
-        cast_ref(el, LVR()), el_transfer, dir)));
-  }
-  if (src.zeroterminated)
-    it.push(typename it_type::value_type());
-  return it;
-}
-
-template<typename ListType, typename Iterator, typename Transfer,
-    typename Direction = direction_t,
-    typename BListType = typename std::decay<ListType>::type,
-    typename std::enable_if<is_plain_array_range<
-        list_unwrap_range<ListType, Iterator>>::value>::type * = nullptr>
-ListIterator<BListType>
-unwrap(list_unwrap_range<ListType, Iterator> &src, const Transfer &t,
-    const Direction & /*dir */ = direction_dummy)
-{
-  // try to re-use incoming data
-  // otherwise fall back to plain copy
-  // (if transfer or zero-termination fiddling is needed)
-  typedef ListIterator<BListType> it_type;
-  typedef typename it_type::value_type T;
-
-  bool zeroterminated = src.zeroterminated;
-  int lsize = src.end_ - src.begin_;
-
-  bool allocate = (t.value != transfer_none.value) || zeroterminated;
-  int size = zeroterminated ? lsize + 1 : lsize;
-  // also handle real iterator input (not only plain pointer)
-  // (assuming the container's data is plain and contiguous)
-  T *inputdata = (T *)&(*src.begin_);
-  T *data = inputdata;
-
-  if (allocate) {
-    data = (T *)g_malloc(size * sizeof(T));
-    memcpy(data, inputdata, lsize * sizeof(T));
-    if (zeroterminated)
-      data[lsize] = T{};
-  }
-
-  it_type w(data, allocate, size);
-
-  return w;
-}
-
-// map handling
-
-template<typename ListType>
-struct MapIterator
-{};
-
-struct map_operations
-{
-  static void free(GHashTable *p) { g_hash_table_unref(p); }
-};
-
-template<>
-struct MapIterator<GHashTable>
-    : private noncopyable, public owned_pointer<GHashTable, map_operations>
-{
-  typedef owned_pointer<GHashTable, map_operations> super_type;
-
-  GHashTableIter it_;
-  bool end_;
-
-  MapIterator(GHashTable *m, bool own) : super_type(m, own), end_(true)
-  {
-    if (m)
-      g_hash_table_iter_init(&it_, m);
-  }
-
-  explicit operator bool() { return end_; }
-
-  bool next(gpointer &key, gpointer &value, bool steal = false)
-  {
-    auto ret = (end_ = g_hash_table_iter_next(&it_, &key, &value));
-    if (steal && ret)
-      g_hash_table_iter_steal(&it_);
-    return ret;
-  }
-
-  void push(gpointer p, gpointer value)
-  {
-    g_hash_table_replace(this->p_, p, value);
-  }
-};
-
 namespace _traits
 {
 template<typename T>
@@ -545,9 +41,32 @@ struct hash
 template<typename T>
 struct equal
 {};
-template<typename T, typename Enable = void>
+
+template<typename CType>
+void
+_destroy(CType v)
+{
+  // destroy by wrapping a temporary with full transfer
+  // and then simply dropping that temporary
+  wrap(v, transfer_full, direction_out);
+}
+
+// C type case
+template<typename CType, typename Enable = void>
 struct destroy
-{};
+{
+  static constexpr auto func = _destroy<CType>;
+};
+
+// Cpp type case
+template<typename CppType>
+struct destroy<CppType, typename traits::if_valid_type<typename traits::ctype<
+                            typename std::decay<CppType>::type>::type>::type>
+{
+  using CType =
+      typename traits::ctype<typename std::decay<CppType>::type>::type;
+  static constexpr auto func = _destroy<CType>;
+};
 
 // let's simply stick to the following for now
 // since others are not so likely and not always clear semantics
@@ -562,142 +81,1135 @@ struct equal<std::string>
 {
   static constexpr GEqualFunc func = g_str_equal;
 };
+} // namespace _traits
+
+/////////////////
+//
+////////////////
+
+// helper check/trait
+namespace trait
+{
+std::false_type is_initializer_list_dispatch(...);
+template<typename T>
+std::true_type is_initializer_list_dispatch(std::initializer_list<T> *);
+template<typename T>
+struct is_initializer_list
+    : decltype(is_initializer_list_dispatch(static_cast<T *>(nullptr)))
+{};
+
+} // namespace trait
+
+template<typename ListType, typename ElType, typename Transfer,
+    typename Enable = void>
+class CollectionBase
+{};
+
+template<typename ListType, typename ElCType, typename Transfer>
+struct list_ops;
+
+struct GPtrArrayFuncs
+{
+  constexpr static bool refcnt = true;
+  using value_type = gpointer;
+  static ::GPtrArray *ref(::GPtrArray *data)
+  {
+    return data ? g_ptr_array_ref(data) : data;
+  }
+  static ::GPtrArray *sink(::GPtrArray *data)
+  {
+    return data ? g_ptr_array_ref(data) : data;
+  }
+  static void free(::GPtrArray *&data)
+  {
+    if (data) {
+      g_ptr_array_unref(data);
+      data = nullptr;
+    }
+  }
+  static ::GPtrArray *float_(::GPtrArray *data) { return data; }
+};
+
+template<typename ElCType, typename Transfer>
+struct list_ops<::GPtrArray, ElCType, Transfer> : public GPtrArrayFuncs
+{};
+
+template<typename ElCType, typename Transfer>
+class CollectionBase<::GPtrArray, ElCType, Transfer>
+    : public Wrapper<GPtrArrayFuncs, ::GPtrArray>
+{
+protected:
+  using list_ops = GPtrArrayFuncs;
+
+  using state_type = int; // dummy
+  state_type _create()
+  {
+    if (!this->data_) {
+      auto &l = this->data_;
+      l = g_ptr_array_new();
+      if (std::is_same<Transfer, transfer_full_t>::value)
+        g_ptr_array_set_free_func(
+            l, (GDestroyNotify)_traits::destroy<ElCType>::func);
+    }
+    return 0;
+  }
+
+  void _finish() {}
+
+  state_type _push(state_type s, list_ops::value_type item)
+  {
+    g_ptr_array_add(this->data_, item);
+    return s;
+  }
+
+  struct iterator_type
+  {
+    CollectionBase *self;
+    int index;
+
+    bool next(list_ops::value_type &val)
+    {
+      if (self->data_ && (index < (int)self->data_->len)) {
+        val = g_ptr_array_index(self->data_, index++);
+        return true;
+      }
+      return false;
+    }
+  };
+
+  iterator_type _iterator() { return iterator_type{this, 0}; }
+
+  void _steal()
+  {
+    g_free(g_ptr_array_steal(this->data_, nullptr));
+    g_ptr_array_unref(this->data_);
+    this->data_ = nullptr;
+  }
+};
+
+struct GHashTableFuncs
+{
+  constexpr static bool refcnt = true;
+  using value_type = std::pair<gpointer, gpointer>;
+  static ::GHashTable *ref(::GHashTable *data)
+  {
+    return data ? g_hash_table_ref(data) : data;
+  }
+  static ::GHashTable *sink(::GHashTable *data)
+  {
+    return data ? g_hash_table_ref(data) : data;
+  }
+  static void free(::GHashTable *&data)
+  {
+    if (data) {
+      g_hash_table_unref(data);
+      data = nullptr;
+    }
+  }
+  static ::GHashTable *float_(::GHashTable *data) { return data; }
+};
+
+template<typename ElCType, typename Transfer>
+struct list_ops<::GHashTable, ElCType, Transfer> : public GHashTableFuncs
+{};
+
+template<typename ElCType, typename Transfer>
+class CollectionBase<::GHashTable, ElCType, Transfer>
+    : public Wrapper<GHashTableFuncs, ::GHashTable>
+{
+protected:
+  using list_ops = GHashTableFuncs;
+  using ElCKeyType = typename std::tuple_element<0, ElCType>::type;
+  using ElCMappedType = typename std::tuple_element<1, ElCType>::type;
+  using ElCppKeyType = typename traits::cpptype<ElCKeyType>::type;
+  using ElCppMappedType = typename traits::cpptype<ElCMappedType>::type;
+
+  static_assert(sizeof(ElCKeyType) == sizeof(gpointer), "");
+  static_assert(sizeof(ElCMappedType) == sizeof(gpointer), "");
+
+  using state_type = int; // dummy
+  state_type _create()
+  {
+    if (!this->data_) {
+      if (std::is_same<Transfer, transfer_full_t>::value) {
+        this->data_ = g_hash_table_new_full(_traits::hash<ElCppKeyType>::func,
+            _traits::equal<ElCppKeyType>::func,
+            GDestroyNotify(_traits::destroy<ElCppKeyType>::func),
+            GDestroyNotify(_traits::destroy<ElCppMappedType>::func));
+      } else {
+        this->data_ = g_hash_table_new(_traits::hash<ElCppKeyType>::func,
+            _traits::equal<ElCppKeyType>::func);
+      }
+    }
+    return 0;
+  }
+
+  state_type _push(state_type s, list_ops::value_type item)
+  {
+    g_hash_table_replace(this->data_, item.first, item.second);
+    return s;
+  }
+
+  void _finish() {}
+
+  struct iterator_type
+  {
+    CollectionBase &self;
+    GHashTableIter iter;
+    int index{};
+
+    iterator_type(CollectionBase &_self) : self(_self)
+    {
+      if (self.data_)
+        g_hash_table_iter_init(&iter, self.data_);
+    }
+
+    bool next(list_ops::value_type &val)
+    {
+      if (!self.data_)
+        return false;
+      gpointer key, value;
+      auto more = g_hash_table_iter_next(&iter, &key, &value);
+      val = {key, value};
+      return more;
+    }
+  };
+
+  iterator_type _iterator() { return iterator_type{*this}; }
+
+  void _steal()
+  {
+    g_hash_table_steal_all(this->data_);
+    g_hash_table_unref(this->data_);
+    this->data_ = nullptr;
+  }
+};
+
+template<typename ListType>
+struct ListFuncs
+{
+  constexpr static bool refcnt = false;
+  using value_type = gpointer;
+  static ListType *ref(ListType *data) { return data; }
+};
+
+template<typename ElCType, typename Transfer>
+struct list_ops<::GList, ElCType, Transfer> : public ListFuncs<::GList>
+{};
+
+template<typename ElCType, typename Transfer>
+struct list_ops<::GSList, ElCType, Transfer> : public ListFuncs<::GSList>
+{};
+
+template<typename ListType>
+struct LinkedListOps;
 
 template<>
-struct destroy<std::string, void>
+struct LinkedListOps<::GSList>
 {
-  static constexpr GDestroyNotify func = g_free;
+  static void free(::GSList *l) { g_slist_free(l); }
+  static void free_full(::GSList *l, GDestroyNotify func)
+  {
+    g_slist_free_full(l, func);
+  }
+  static ::GSList *append(::GSList *l, gpointer data)
+  {
+    return g_slist_append(l, data);
+  }
+  static ::GSList *prepend(::GSList *l, gpointer data)
+  {
+    return g_slist_prepend(l, data);
+  }
+  static ::GSList *reverse(::GSList *l) { return g_slist_reverse(l); }
+};
+
+template<>
+struct LinkedListOps<::GList>
+{
+  static void free(::GList *l) { g_list_free(l); }
+  static void free_full(::GList *l, GDestroyNotify func)
+  {
+    return g_list_free_full(l, func);
+  }
+  static ::GList *append(::GList *l, gpointer data)
+  {
+    return g_list_append(l, data);
+  }
+  static ::GList *prepend(::GList *l, gpointer data)
+  {
+    return g_list_prepend(l, data);
+  }
+  static ::GList *reverse(::GList *l) { return g_list_reverse(l); }
+};
+
+template<typename ListType, typename ElType, typename Transfer>
+struct LinkedListBase;
+
+template<typename ListType, typename ElCType>
+struct LinkedListBase<ListType, ElCType, transfer_none_t>
+    : public SharedWrapper<ListType>
+{
+protected:
+  static void _deleter(ListType *&d, ...) { d = nullptr; }
+  static ListType *_copy(ListType *d) { return d; }
+};
+
+template<typename ListType, typename ElCType>
+struct LinkedListBase<ListType, ElCType, transfer_container_t>
+    : public SharedWrapper<ListType>
+{
+protected:
+  static void _deleter(ListType *&l, ...)
+  {
+    LinkedListOps<ListType>::free(l);
+    l = nullptr;
+  }
+};
+
+template<typename ListType, typename ElCType>
+struct LinkedListBase<ListType, ElCType, transfer_full_t>
+    : public SharedWrapper<ListType>
+{
+protected:
+  static void _deleter(ListType *&l, ...)
+  {
+    LinkedListOps<ListType>::free_full(
+        l, (GDestroyNotify)_traits::destroy<ElCType>::func);
+    l = nullptr;
+  }
+};
+
+// enable copy constructor on none transfer cases
+// compiler otherwise always selects the deleted one, even if other options
+template<typename Transfer, typename Base>
+using SelectBaseWrapper =
+    typename std::conditional<std::is_same<Transfer, transfer_none_t>::value,
+        CopyWrapper<Base>, MoveWrapper<Base>>::type;
+
+template<typename ListType, typename ElCType, typename Transfer>
+class CollectionBase<ListType, ElCType, Transfer,
+    typename std::enable_if<std::is_same<ListType, ::GSList>::value ||
+                            std::is_same<ListType, ::GList>::value>::type>
+    : public SelectBaseWrapper<Transfer,
+          LinkedListBase<ListType, ElCType, Transfer>>
+{
+protected:
+  using list_ops = ListFuncs<ListType>;
+  using state_type = ListType *;
+
+  state_type _create() { return nullptr; }
+
+  state_type _push(state_type, typename list_ops::value_type item)
+  {
+    this->data_ = LinkedListOps<ListType>::prepend(this->data_, item);
+    return nullptr;
+  }
+
+  void _finish()
+  {
+    this->data_ = LinkedListOps<ListType>::reverse(this->data_);
+  }
+
+  struct iterator_type
+  {
+    ListType *it;
+    bool next(typename list_ops::value_type &val)
+    {
+      if (it) {
+        val = it->data;
+        it = it->next;
+        return true;
+      }
+      return false;
+    }
+  };
+
+  iterator_type _iterator() { return {this->data_}; }
+
+  void _steal()
+  {
+    LinkedListOps<ListType>::free(this->data_);
+    this->data_ = nullptr;
+  }
+};
+
+enum SpanType {
+  DYNAMIC = -1,
+  ZT = 0,
+};
+
+template<int SIZE>
+struct Span
+{};
+
+template<typename ElCType, typename Transfer, int SIZE>
+struct SpanBase : public SharedWrapper<ElCType>
+{
+protected:
+  // extra members needed in this case
+  // only > 0 if data locally allocated (as opposed to from elsewhere)
+  size_t capacity_ = 0;
+  size_t size_ = 0;
+
+  static void _deleter(decltype(SpanBase::data_) &d, SpanBase *self)
+  {
+    assert(self);
+    if (std::is_same<Transfer, transfer_full_t>::value && d) {
+      auto end = d + self->size_;
+      for (auto p = d; p != end; ++p) {
+        _traits::destroy<ElCType>::func(*p);
+      }
+    }
+    if (!std::is_same<Transfer, transfer_none_t>::value)
+      g_free(d);
+    d = nullptr;
+  }
+
+  template<typename Enable = void>
+  static decltype(SpanBase::data_) _copy(decltype(SpanBase::data_) d)
+  {
+    // should only end up used in none case
+    static_assert(std::is_same<Transfer, transfer_none_t>::value, "");
+    return d;
+  }
+};
+
+template<typename ElCType, typename Transfer, int SIZE>
+struct list_ops<Span<SIZE>, ElCType, Transfer> : public ListFuncs<ElCType>
+{};
+
+template<typename ElCType, typename Transfer, int SIZE>
+class CollectionBase<Span<SIZE>, ElCType, Transfer>
+    : public SelectBaseWrapper<Transfer, SpanBase<ElCType, Transfer, SIZE>>
+{
+protected:
+  static auto constexpr SPAN_SIZE = SIZE;
+  struct list_ops : public ListFuncs<ElCType>
+  {
+    using value_type = ElCType;
+  };
+  using state_type = ElCType *;
+
+  // used by wrap
+  CollectionBase(ElCType *p = nullptr, int s = 0)
+  {
+    // NOTE no copy needed;
+    // either transfer is full/container (and ownership is assumed)
+    // either transfer is none (and will never free/release)
+    this->data_ = p;
+    this->capacity_ = 0;
+    // normalize -1 from C side to avoid potential surprises elsewhere
+    if (s < 0 || SIZE == ZT) {
+      s = 0;
+      if (p) {
+        while (*p) {
+          ++s;
+          ++p;
+        }
+      }
+    }
+    this->size_ = s;
+  }
+
+  ElCType *_create()
+  {
+    if (!this->data_) {
+      this->capacity_ = SIZE > 0 ? SIZE : 2;
+      this->data_ = (ElCType *)g_malloc0(this->capacity_ * sizeof(ElCType));
+      this->size_ = 0;
+    }
+    return this->data_;
+  }
+
+  void _create_from(ElCType *d, size_t lsize)
+  {
+    using T = ElCType;
+    // try to re-use incoming data
+    // otherwise fall back to plain copy
+    // (if transfer or zero-termination fiddling is needed)
+    bool allocate = (Transfer().value != transfer_none.value) || (SIZE == ZT);
+    auto size = SIZE == ZT ? lsize + 1 : lsize;
+    auto *data = d;
+
+    if (allocate) {
+      data = (T *)g_malloc(size * sizeof(T));
+      this->capacity_ = size;
+      memcpy(data, d, lsize * sizeof(T));
+      if (SIZE == ZT)
+        data[lsize] = T{};
+    }
+
+    // track data
+    assert(!this->data_);
+    g_free(this->data_);
+    this->data_ = data;
+    this->size_ = lsize;
+  }
+
+  state_type _push(state_type s, ElCType item)
+  {
+    // should only get here if previously allocated
+    assert(this->capacity_ > 0);
+    auto offset = s - this->data_;
+    if (size_t(offset + (SIZE == ZT)) >= this->capacity_) {
+      this->capacity_ = 2 * this->capacity_;
+      this->data_ =
+          (ElCType *)g_realloc_n(this->data_, this->capacity_, sizeof(ElCType));
+      s = this->data_ + offset;
+    }
+    *s = item;
+    ++this->size_;
+    ++s;
+    // ensure ZT if applicable
+    if (SIZE == ZT) {
+      assert(size_t(s - this->data_) < this->capacity_);
+      *s = ElCType{};
+    }
+    return s;
+  }
+
+  void _finish()
+  {
+    if ((SIZE > 0) && (this->size_ != (size_t)SIZE))
+      g_error("fixed list size mismatch");
+  }
+
+  struct iterator_type
+  {
+    CollectionBase &self;
+    ElCType *p;
+
+    iterator_type(CollectionBase &s) : self(s), p(self.data_) {}
+
+    explicit operator bool()
+    {
+      return p && (ZT ? !!*p : (p != self.data_ + self.size_));
+    };
+
+    bool next(ElCType &val)
+    {
+      if (*this) {
+        val = *(p++);
+        return true;
+      }
+      return false;
+    }
+  };
+
+  iterator_type _iterator() { return {*this}; }
+
+  void _steal()
+  {
+    // if Holder is trying to destroy, check if we really allocated
+    // (may have optimized array case)
+    if (!std::is_same<Transfer, transfer_none_t>::value || this->capacity_)
+      g_free(this->data_);
+    this->data_ = nullptr;
+    this->size_ = this->capacity_ = 0;
+  };
+
+public:
+  // this one is used by code generation (the unwrap size part)
+  // so it should only be used in specific situations
+  // let's add checks to make it so
+  size_t _size() const
+  {
+    static_assert(SIZE != ZT, "");
+    return this->size_;
+  }
+};
+
+// class tag
+class Container
+{};
+
+// minor helper, essentially compile-time signal/notification
+template<typename T>
+struct Notifier
+{
+  static constexpr bool construct_none = false;
+  static void _updated(T *, bool /*create*/) {}
+};
+
+// considered owning for container or full
+// unwrap will have to release_()
+template<typename ListType, typename T, typename Transfer = transfer_full_t,
+    typename Notify = Notifier<void>, typename ExtraBase = Container>
+struct Collection : public CollectionBase<ListType, T, Transfer>,
+                    public ExtraBase
+{
+protected:
+  using self_type = Collection;
+  using super_type = CollectionBase<ListType, T, Transfer>;
+
+public:
+  using list_ops = typename super_type::list_ops;
+
+protected:
+  using ElTransfer = typename element_transfer<Transfer>::type;
+
+  // decompose pair in case of map
+  template<typename G>
+  struct get_types
+  {
+    // map to harmless type if no key applicable
+    using key_type = bool;
+    using mapped_type = G;
+    using cpp_type = typename traits::cpptype<G, ElTransfer>::type;
+  };
+
+  template<typename T1, typename T2>
+  struct get_types<std::pair<T1, T2>>
+  {
+    using key_type = T1;
+    using mapped_type = T2;
+    using cpp_type = std::pair<typename traits::cpptype<T1, ElTransfer>::type,
+        typename traits::cpptype<T2, ElTransfer>::type>;
+  };
+
+  using KeyCType = typename get_types<T>::key_type;
+  using ElCType = typename get_types<T>::mapped_type;
+
+  using KeyCppType = typename traits::cpptype<KeyCType, ElTransfer>::type;
+  using ElCppType = typename traits::cpptype<ElCType, ElTransfer>::type;
+
+  using ValueCppType = typename get_types<T>::cpp_type;
+
+  // sanity/consistency checks
+  // expect normalized template types
+  static_assert(
+      std::is_same<ListType, typename std::decay<ListType>::type>::value, "");
+  static_assert(
+      std::is_same<KeyCppType, typename std::decay<KeyCppType>::type>::value,
+      "");
+  static_assert(
+      std::is_same<ElCppType, typename std::decay<ElCppType>::type>::value, "");
+
+  // internal wrap of list-case
+  Collection(ListType *l, bool own)
+  {
+    this->data_ = ((!own && l) ? list_ops::ref(l) : l);
+  }
+
+  // internal wrap of span case
+  // (also avoid conflict with a public constructor below)
+  template<typename Enable = void>
+  Collection(ElCType *d, size_t s, std::nullptr_t) : super_type(d, s)
+  {}
+
+  template<typename T1, typename T2, typename LVR>
+  std::pair<gpointer, gpointer> unwrap_item(std::pair<T1, T2> &el, LVR)
+  {
+    // NOTE if compiler error occurs here, perhaps std::move() input
+    auto item1 = unwrap(cast_ref(el.first, LVR()), ElTransfer(), direction_in);
+    static_assert(std::is_pointer<decltype(item1)>::value, "expected pointer");
+    auto item2 = unwrap(cast_ref(el.second, LVR()), ElTransfer(), direction_in);
+    static_assert(std::is_pointer<decltype(item2)>::value, "expected pointer");
+    return {(gpointer)item1, (gpointer)item2};
+  };
+
+  template<typename T1, typename LVR>
+  typename list_ops::value_type unwrap_item(T1 &el, LVR)
+  {
+    // NOTE if compiler error occurs here, perhaps std::move() input
+    auto item = unwrap(cast_ref(el, LVR()), ElTransfer(), direction_in);
+    // only force pointers or same size to same size
+    using item_type = decltype(item);
+    static_assert(
+        std::is_pointer<item_type>::value ==
+                std::is_pointer<typename list_ops::value_type>::value &&
+            sizeof(item_type) == sizeof(typename list_ops::value_type),
+        "expected pointer or matched size");
+    return (typename list_ops::value_type)item;
+  }
+
+  template<typename Iterator, typename LVR>
+  void create_from(Iterator first, Iterator last, LVR)
+  {
+    // empty container is not null, so always init/create
+    // NOTE should also add leading/initial zero if needed
+    Notify::_updated(this, true);
+    auto s = this->_create();
+    while (first != last) {
+      auto &el = *first;
+      auto item = unwrap_item(el, LVR());
+      s = this->_push(s, item);
+      ++first;
+    }
+    // possible (size) check might be done here
+    this->_finish();
+  }
+
+  // array as surrogate generic container
+  template<typename InputT>
+  void create_from_array(InputT *d, size_t s, std::false_type)
+  {
+    create_from(d, d + s, std::true_type());
+  }
+
+  // array shortcut case; from plain array to matching span
+  template<typename InputT>
+  void create_from_array(InputT *d, size_t s, std::true_type)
+  {
+    // should be around as this should be Span case
+    // add cast to avoid const issues etc
+    using v_type = typename list_ops::value_type;
+    static_assert(sizeof(v_type) == sizeof(InputT), "");
+    Notify::_updated(this, true);
+    this->_create_from((v_type *)d, s);
+  }
+
+  template<typename Out, typename Enable = void>
+  struct get_value_type
+  {
+    using type = typename Out::container_type::value_type;
+  };
+
+  template<typename Tp>
+  struct get_value_type<Tp *>
+  {
+    using type = typename std::decay<Tp>::type;
+  };
+
+  template<typename OutIterator, typename T1, typename T2>
+  void wrap_item_add(std::pair<T1, T2> &el, OutIterator &out)
+  {
+    using DestType = typename get_value_type<OutIterator>::type;
+    // expected to be a pair
+    using DestType1 = typename std::tuple_element<0, DestType>::type;
+    using DestType2 = typename std::tuple_element<1, DestType>::type;
+    static_assert(!(std::is_same<Transfer, transfer_full_t>::value &&
+                      (traits::is_reftype<DestType1>::value ||
+                          traits::is_reftype<DestType2>::value)),
+        "full transfer to reftype");
+    auto item1 = wrap((KeyCType)el.first, ElTransfer(), direction_out);
+    auto item2 = wrap((ElCType)el.second, ElTransfer(), direction_out);
+    *out = std::make_pair(std::move(item1), std::move(item2));
+  };
+
+  template<typename OutIterator, typename T1>
+  void wrap_item_add(T1 &el, OutIterator &out)
+  {
+    // validation check; no transfer full to a reftype
+    using DestType = typename get_value_type<OutIterator>::type;
+    // sanity check that we probably got the right type
+    static_assert(std::is_convertible<ElCppType, DestType>::value, "");
+    static_assert(!(std::is_same<Transfer, transfer_full_t>::value &&
+                      traits::is_reftype<DestType>::value),
+        "full transfer to reftype");
+    using item_type = typename std::decay<decltype(el)>::type;
+    // would also lead to cast failure below, but make it more expressive
+    static_assert(
+        std::is_pointer<item_type>::value == std::is_pointer<ElCType>::value &&
+            sizeof(item_type) == sizeof(ElCType),
+        "expected pointer or matched size");
+    // could have const char** or so, so let's (const) cast the hard way
+    *out = wrap((ElCType)el, ElTransfer(), direction_out);
+  }
+
+public:
+  // used by code generation (for non-plain array case)
+  // but could be of general use
+  template<typename OutIterator>
+  void move_to(OutIterator out) &&
+  {
+    // NOTE assumption;
+    // out creates as it goes (e.g. back_inserter)
+    // or there is enough output space
+    typename list_ops::value_type item;
+    auto it = this->_iterator();
+    while (it.next(item)) {
+      wrap_item_add(item, out);
+      ++out;
+    }
+    // clear out elements without destroying them if needed
+    // (if we pulled their ownership with full transfer)
+    constexpr bool steal = std::is_same<ElTransfer, transfer_full_t>::value;
+    // provide for equally cleared state in either case
+    Notify::_updated(this, false);
+    if (steal && this->data_) {
+      this->_steal();
+    } else if (this->data_) {
+      this->~self_type();
+      this->data_ = nullptr;
+    }
+  }
+
+public:
+  // group a few helpers
+  struct _detail
+  {
+    using DataType = decltype(std::declval<super_type>().gobj_());
+
+    // check if it is possible to create a container
+    // a none variant does not assume ownership
+    // so it is not in a position to create a collection (with no other owner)
+    // however, as usual, the ref types can always own
+    // also, allow tweaking this restriction (e.g. for holder subclass below)
+    static constexpr bool constructible =
+        !std::is_same<Transfer, transfer_none_t>::value || list_ops::refcnt ||
+        Notify::construct_none;
+
+    static constexpr bool is_span = !std::is_class<typename std::decay<
+        decltype(*std::declval<super_type>().gobj_())>::type>::value;
+
+    template<bool B, typename Enable = void>
+    struct span_size_impl : public std::integral_constant<int, 0>
+    {};
+
+    template<typename Enable>
+    struct span_size_impl<true, Enable>
+        : public std::integral_constant<int,
+              super_type::SPAN_SIZE >= 0 ? super_type::SPAN_SIZE : 0>
+    {};
+
+    static constexpr int span_size = span_size_impl<is_span>::value;
+    static constexpr bool is_fixed_span = is_span && span_size > 0;
+
+    // check if this is Span<> collection of plain V elements
+    // (the deref of data_ is so we only end up matching a Span<> case)
+    template<typename V>
+    using is_plain = typename std::conditional<
+        is_span && traits::is_plain<typename std::decay<V>::type>::value &&
+            std::is_same<typename list_ops::value_type,
+                typename std::decay<V>::type>::value,
+        std::true_type, std::false_type>::type;
+
+    // check Cpp type compatibility
+    template<typename V>
+    using is_acceptable =
+        typename std::conditional<std::is_convertible<V, ValueCppType>::value,
+            std::true_type, std::false_type>::type;
+
+    // likewise, deal with const variations on e.g. char**
+    // (as char* can be converted to const char*)
+    template<typename CType>
+    using is_compatible =
+        typename std::conditional<std::is_convertible<ElCType, CType>::value,
+            std::true_type, std::false_type>::type;
+  };
+
+  Collection(std::nullptr_t = nullptr) {}
+
+  // a non-owning accepts from all other types
+  // (either the other owns or there is another non-owner already)
+  template<typename OtherTransfer,
+      typename Enable = typename std::enable_if<
+          !std::is_same<void, OtherTransfer>::value &&
+          std::is_same<Transfer, transfer_none_t>::value>::type>
+  Collection(const Collection<ListType, T, OtherTransfer> &cother)
+  {
+    // never mind any const, as usual
+    auto &other = const_cast<Collection<ListType, T, OtherTransfer> &>(cother);
+    this->data_ = other.gobj_() ? list_ops::ref(other.gobj_()) : nullptr;
+  }
+
+  // construct from reasonably matching container
+  // NOTE may need r-value input for non-movable (content) types
+  template<typename Container,
+      typename Check = typename std::enable_if<
+          _detail::template is_acceptable<
+              typename std::decay<Container>::type::value_type>::value &&
+          _detail::constructible>::type,
+      typename Enable =
+          typename detail::disable_if_same_or_derived<Collection, Container>>
+  Collection(Container &&c)
+  {
+    create_from(
+        std::begin(c), std::end(c), std::is_lvalue_reference<Container>());
+  }
+
+  // construct from initializer list
+  template<typename InitElement,
+      typename Check = typename std::enable_if<
+          _detail::template is_acceptable<InitElement>::value &&
+          _detail::constructible>::type,
+      typename Enable =
+          typename detail::disable_if_same_or_derived<Collection, Container>>
+  Collection(std::initializer_list<InitElement> c)
+  {
+    // initializer_list iterator is a const iterator, so no moving from
+    create_from(std::begin(c), std::end(c), std::true_type());
+  }
+
+  // construct from array
+  // (these arguments could come from a vector, or span, or ...)
+  // NOTE no evident way to mark as r-value/movable-from,
+  //   so it will just have to do and work out
+  template<typename InputT,
+      typename Check = typename std::enable_if<
+          _detail::template is_acceptable<InputT>::value &&
+          _detail::constructible>::type>
+  Collection(InputT *d, size_t s)
+  {
+    create_from_array(d, s, typename _detail::template is_plain<InputT>());
+  }
+
+  // construct from fixed-size array if this is a fixed-size Span<> case
+  // NOTE other notes as above apply
+  template<typename InputT,
+      typename Check = typename std::enable_if<
+          _detail::template is_acceptable<InputT>::value &&
+          _detail::constructible>::type,
+      typename Enable = typename std::enable_if<
+          !std::is_same<InputT, void>::value && _detail::is_fixed_span>::type>
+  Collection(InputT (&d)[_detail::span_size])
+  {
+    create_from_array(d, super_type::SPAN_SIZE,
+        typename _detail::template is_plain<InputT>());
+  }
+
+  // Avoid std::allocator type; check for const_iterator member.
+  // Disable conversion to an std::initializer_list (also has const_iterator).
+  // (in C++11 std::vector<T>::operator= is overloaded to take either a
+  // std::vector<T> or an std::initializer_list<T>).
+
+  // move to container
+  // (clear/empty this one)
+  template<typename Container,
+      typename Check = typename std::enable_if<
+          _detail::template is_acceptable<
+              typename std::decay<Container>::type::value_type>::value &&
+          sizeof(typename std::decay<Container>::type::const_iterator) &&
+          !trait::is_initializer_list<
+              typename std::remove_reference<Container>::type>::value>::type>
+  operator Container() &&
+  {
+    Container result;
+    std::move(*this).move_to(std::inserter(result, result.end()));
+    return result;
+  }
+
+  // in unwrap below;
+  // refcnt based cases support all sorts of transfer,
+  // otherwise transfer must match the Transfer encoded in type
+
+  // r-value case; data can be snatched from this instance
+  template<typename ReqTransfer,
+      typename std::enable_if<std::is_same<Transfer, ReqTransfer>::value ||
+                              list_ops::refcnt>::type * = nullptr>
+  typename _detail::DataType _unwrap(
+      const ReqTransfer &t, const direction_t & = direction_dummy) &&
+  {
+    auto l = this->data_;
+    // be nice to subtype below
+    // avoid yanking away possibly owned value
+    if (t.value != transfer_none.value)
+      this->data_ = nullptr;
+    return l;
+  }
+
+  // l-value case; no snatching, so only transfer none (if not refcnt)
+  template<typename ReqTransfer,
+      typename std::enable_if<
+          list_ops::refcnt ||
+          (std::is_same<Transfer, ReqTransfer>::value &&
+              std::is_same<ReqTransfer, transfer_none_t>::value)>::type * =
+          nullptr>
+  typename _detail::DataType _unwrap(
+      const ReqTransfer &t, const direction_t & = direction_dummy) &
+  {
+    if (list_ops::refcnt)
+      return ((t.value != transfer_none.value) && this->data_)
+                 ? list_ops::ref(this->data_)
+                 : this->data_;
+    // must be none transfer in this case
+    return this->data_;
+  }
+
+  template<typename CppType, typename ReqTransfer,
+      typename std::enable_if<std::is_same<Transfer, ReqTransfer>::value &&
+                              !_detail::is_span>::type * = nullptr>
+  static CppType _wrap(const ListType *obj, const ReqTransfer &t)
+  {
+    static_assert(sizeof(CppType) == sizeof(self_type), "invalid wrap");
+    static_assert(std::is_base_of<self_type, CppType>::value, "invalid wrap");
+    self_type w(const_cast<ListType *>(obj), t.value);
+    return std::move(*static_cast<CppType *>(&w));
+  }
+
+  // special case; wrap of 2 arguments (ptr and size)
+  // (could be combined in a single span,
+  // but it would have to be unpacked anyway)
+  template<typename CppType, typename CType, typename ReqTransfer,
+      typename std::enable_if<
+          std::is_same<Transfer, ReqTransfer>::value && _detail::is_span &&
+          _detail::template is_compatible<CType>::value>::type * = nullptr>
+  static CppType _wrap(CType *obj, int s, const ReqTransfer &)
+  {
+    static_assert(sizeof(CppType) == sizeof(self_type), "invalid wrap");
+    static_assert(std::is_base_of<self_type, CppType>::value, "invalid wrap");
+    // select internal protected constructor
+    self_type w(const_cast<ElCType *>(obj), s, nullptr);
+    return std::move(*static_cast<CppType *>(&w));
+  }
+
+  // likewise, ZT
+  template<typename CppType, typename CType, typename ReqTransfer,
+      typename std::enable_if<
+          std::is_same<Transfer, ReqTransfer>::value && _detail::is_span &&
+          _detail::span_size == SpanType::ZT>::type * = nullptr>
+  static CppType _wrap(CType *obj, const ReqTransfer &)
+  {
+    return _wrap<CppType>(obj, -1, ReqTransfer());
+  }
+};
+
+// add additional owner tracking data
+// (see below for reason of simple/silly separate type)
+struct OwnerData : public Container
+{
+  bool own_ = false;
+};
+
+template<typename... Args>
+struct NotifierThunk;
+
+// should only end up used with transfer_none
+template<typename ListType, typename T, typename Transfer = transfer_none_t>
+class CollectionHolder : public Collection<ListType, T, Transfer,
+                             NotifierThunk<ListType, T, Transfer>, OwnerData>
+{
+  // ownership tracked by OwnerData
+  // as notified by helper which needs access
+  friend struct NotifierThunk<ListType, T, Transfer>;
+  // to call here
+  void _updated(bool create)
+  {
+    if (create) {
+      this->own_ = true;
+    } else {
+      this->~CollectionHolder();
+    }
+  }
+
+public:
+  // NOTE OwnerData is inserted as a lower base class to ensure it is
+  // initialized soon enough (before the using'ed constructor will notify
+  // of creation)
+  using super_type = Collection<ListType, T, Transfer,
+      NotifierThunk<ListType, T, Transfer>, OwnerData>;
+
+  using super_type::super_type;
+
+  // only allowed (limited) move
+  // (even if some parents might allow more)
+  CollectionHolder(CollectionHolder &&other) : super_type(other)
+  {
+    this->own_ = other.own_;
+    other.own_ = false;
+  }
+
+  CollectionHolder &operator=(CollectionHolder &&other)
+  {
+    if (this != &other) {
+      this->~CollectionHolder();
+      (super_type &)(*this) = std::move(other);
+      this->own_ = other.own_;
+      other.own_ = false;
+    }
+    return *this;
+  }
+
+  ~CollectionHolder()
+  {
+    // only need to act if super type does not handle (owns) anyway
+    // only free/clear list, items not owned
+    if (std::is_same<Transfer, transfer_none_t>::value && this->own_ &&
+        this->data_) {
+      this->_steal();
+      this->own_ = false;
+    }
+  }
+};
+
+template<typename... Args>
+struct NotifierThunk
+{
+  static constexpr bool construct_none = true;
+  static void _updated(Container *c, bool create)
+  {
+    using CT = CollectionHolder<Args...>;
+    return static_cast<CT *>(c)->_updated(create);
+  }
+};
+
+struct glib_deleter
+{
+  template<typename T>
+  void operator()(T *p)
+  {
+    g_free(p);
+  }
 };
 
 template<typename T>
-struct destroy<T, typename std::enable_if<traits::is_wrapper<T>::value ||
-                                          traits::is_boxed<T>::value>::type>
+using unique_ptr = std::unique_ptr<T, glib_deleter>;
+
+template<typename ListType, typename ElType, typename Transfer,
+    typename Enable = void>
+struct ListAcceptorImpl
 {
-  struct helper : public T
-  {
-    friend struct destroy;
-    using T::_deleter;
-  };
-  static constexpr auto func = helper::_deleter;
+  using type = Collection<ListType, ElType, Transfer>;
 };
 
-} // namespace _traits
-
-// avoid overload ambiguity
-template<typename CppMapUniv, typename Transfer, typename Direction,
-    typename CppMap = typename std::decay<CppMapUniv>::type,
-    typename key_type = typename CppMap::key_type>
-MapIterator<GHashTable>
-unwrap(CppMapUniv &&m, const Transfer & /*t*/, const Direction &dir)
+template<typename ListType, typename ElType, typename Transfer>
+struct ListAcceptorImpl<ListType, ElType, Transfer,
+    typename std::enable_if<
+        (std::is_same<ListType, ::GList>::value ||
+            std::is_same<ListType, ::GSList>::value) &&
+        std::is_same<Transfer, transfer_none_t>::value>::type>
 {
-  typedef typename CppMap::mapped_type mapped_type;
-
-  GHashTable *d = g_hash_table_new_full(_traits::hash<key_type>::func,
-      _traits::equal<key_type>::func, _traits::destroy<key_type>::func,
-      (GDestroyNotify)_traits::destroy<mapped_type>::func);
-  // stolen later
-  MapIterator<GHashTable> it(d, true);
-  for (auto &e : m) {
-    // always full as container assumes ownership with proper functions set
-    // above also again never mind possible const pointer
-    // map value-category determines whether we can/should move from elements
-    using LVR = std::is_lvalue_reference<CppMapUniv>;
-    it.push((gpointer)unwrap(e.first, transfer_full, dir),
-        (gpointer)unwrap(cast_ref(e.second, LVR()), transfer_full, dir));
-  }
-
-  return it;
-}
-
-template<typename TargetMap, typename SourceMapIt>
-struct map_wrap_range
-{
-  // input data
-  SourceMapIt src;
-  // output specs
-  typedef TargetMap map_type;
+  using type = CollectionHolder<ListType, ElType, Transfer>;
 };
-
-template<typename TargetMap, typename SourceMapIt>
-map_wrap_range<TargetMap, SourceMapIt>
-make_map_wrap_range(SourceMapIt &&src)
-{
-  // no lvalue deduction
-  static_assert(!std::is_reference<SourceMapIt>::value, "need rvalue argument");
-  return map_wrap_range<TargetMap, SourceMapIt>{std::move(src)};
-}
-
-template<typename TargetMap, typename KeyCType, typename EntryCType,
-    typename Transfer, typename Direction>
-void
-wrap_map_fill(TargetMap &map, KeyCType key, EntryCType value, const Transfer &t,
-    const Direction &dir)
-{
-  // validation check; no transfer full to a reftype
-  using DestType = typename TargetMap::value_type;
-  static_assert(!(std::is_same<Transfer, transfer_full_t>::value &&
-                    traits::is_reftype<DestType>::value),
-      "full transfer to reftype");
-  map[wrap(key, t, dir)] = wrap(value, t, dir);
-}
-
-template<typename TargetMap, typename SourceMapIt, typename Transfer,
-    typename Direction>
-TargetMap
-wrap(map_wrap_range<TargetMap, SourceMapIt> &r, const Transfer & /*t*/,
-    const Direction &dir)
-{
-  typedef typename traits::ctype<typename TargetMap::key_type>::type KeyCType;
-  typedef
-      typename traits::ctype<typename TargetMap::mapped_type>::type EntryCType;
-  typedef typename element_transfer<Transfer>::type ElTransfer;
-
-  constexpr bool steal =
-      traits::is_boxed<typename TargetMap::mapped_type>::value &&
-      std::is_same<ElTransfer, transfer_full_t>::value;
-  typedef typename std::conditional<steal, ElTransfer, transfer_none_t>::type
-      RealTransfer;
-
-  TargetMap result;
-  gpointer key, value;
-  while (r.src.next(key, value, steal)) {
-    // this is somewhat unfortunate,
-    // mostly due to no (runtime) knowledge of how the C map (e.g. hashtable)
-    // is configured (in particular wrt destroy functions of key and value)
-    // by default always enforce transfer none (of key and value);
-    // even if whole is transfer full, the table unref will also clean
-    // content (so actually the table then owns the transferred element ref)
-
-    // however, if dealing with boxed values, we need/want the actual
-    // value in the map (without any copy), that is, transfer full
-    // which means we have to steal it from the map so it does not free later
-    // NOTE el_transfer == transfer_full in this case
-    // NOTE if transfer == container, we need to free the container,
-    //  and we then hope/assume that will leave the elements intact
-
-    // no if(constexpr) so need a verbose helper to avoid compilation issues
-    wrap_map_fill(result, static_cast<KeyCType>(key),
-        static_cast<EntryCType>(value), RealTransfer(), dir);
-  }
-  return result;
-}
-
-// code generation convenience helper
-template<typename KeyCppType, typename EntryCppType, typename MapType,
-    typename CppMap = std::map<KeyCppType, EntryCppType>, typename Transfer>
-CppMap
-wrap_map(MapType *l, const Transfer &t)
-{
-  typedef typename std::decay<MapType>::type BMapType;
-  auto it = MapIterator<BMapType>((BMapType *)l, t.value != 0);
-  auto src =
-      make_map_wrap_range<std::map<KeyCppType, EntryCppType>>(std::move(it));
-  return wrap(src, t, direction_out);
-}
 
 } // namespace detail
 
 using detail::unwrap;
+
+using ZTSpan = detail::Span<detail::SpanType::ZT>;
+using DSpan = detail::Span<detail::SpanType::DYNAMIC>;
+template<int S>
+using FSpan = detail::Span<S>;
+
+// only the full_transfer version is really safe for general use
+// but let's export it all
+using detail::Collection;
+
+// type to use in (input) parameter declaration
+// use basic type for ref-cases, otherwise need Holder subtype
+// NOTE add a workaround hack;
+// use full transfer for a none transfer HashTable parameter
+// (as annotation there might be bogus; looking at add gst_uri_set_query_table)
+// (and if the annotiation is not bogus, the full should work out ok-ish)
+// NOTE list_ops is used directly hereto avoid instantiation of Collection
+// (as that might otherwise occur during declaration)
+template<typename ListType, typename T, typename Transfer>
+using CollectionParameter = typename std::conditional<
+    std::is_same<ListType, ::GHashTable>::value &&
+        std::is_same<Transfer, transfer_none_t>::value,
+    detail::Collection<ListType, T, transfer_full_t>,
+    typename std::conditional<detail::list_ops<ListType, T, Transfer>::refcnt,
+        detail::Collection<ListType, T, Transfer>,
+        detail::CollectionHolder<ListType, T, Transfer>>::type>::type;
+
+namespace traits
+{
+// (many to one) map from Cpp to C type (so no other way around)
+template<typename ListType, typename El, typename Transfer>
+struct ctype<detail::Collection<ListType, El, Transfer>>
+{
+  using type =
+      typename detail::Collection<ListType, El, Transfer>::_detail::DataType;
+};
+
+template<typename ListType, typename El, typename Transfer>
+struct ctype<const detail::Collection<ListType, El, Transfer>>
+{
+  using type = const typename detail::Collection<ListType, El,
+      Transfer>::_detail::DataType;
+};
+} // namespace traits
 
 } // namespace gi
 

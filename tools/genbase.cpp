@@ -188,8 +188,8 @@ GeneratorBase::check_suppression(const std::string &ns, const std::string &kind,
 }
 
 std::string
-GeneratorBase::make_wrap_format(
-    const ArgInfo &info, const std::string &transfer, bool nullable)
+GeneratorBase::make_wrap_format(const ArgInfo &info,
+    const std::string &transfer, bool nullable, const std::string &outtype)
 {
   std::string fmts;
   auto format = "{}";
@@ -200,13 +200,9 @@ GeneratorBase::make_wrap_format(
         opt_string ? "direction_opt" : "direction_out");
   } else if (info.flags & TYPE_ENUM) {
     fmts = GI_NS_SCOPED + "wrap ({})";
-  } else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {
-    fmts = fmt::format(GI_NS_SCOPED + "detail::wrap_list<{}> ({}, {})",
-        info.first.cppreftype(transfer), format,
-        get_transfer_parameter(transfer));
-  } else if (info.flags & TYPE_MAP) {
-    fmts = fmt::format(GI_NS_SCOPED + "detail::wrap_map<{}, {}> ({}, {})",
-        info.first.cpptype, info.second.cppreftype(transfer), format,
+  } else if (info.flags & (TYPE_LIST | TYPE_ARRAY | TYPE_MAP)) {
+    assert(!outtype.empty());
+    fmts = fmt::format(GI_NS_SCOPED + "wrap_to<{}>({}, {})", outtype, format,
         get_transfer_parameter(transfer));
   } else {
     fmts = format;

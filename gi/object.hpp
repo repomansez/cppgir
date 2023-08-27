@@ -344,7 +344,8 @@ public:
     return gi::wrap(spec, transfer_none, direction_out);
   }
 
-  std::vector<ParamSpec> list_properties() const
+  gi::Collection<gi::DSpan, GParamSpec *, gi::transfer_container_t>
+  list_properties() const
   {
     GParamSpec **specs;
     guint nspecs = 0;
@@ -356,8 +357,9 @@ public:
       specs =
           g_object_class_list_properties(G_OBJECT_GET_CLASS(gobj_()), &nspecs);
     }
-    return gi::detail::wrap_list<ParamSpec, GParamSpec *>(
-        specs, transfer_container, nspecs);
+    return wrap_to<
+        gi::Collection<gi::DSpan, GParamSpec *, gi::transfer_container_t>>(
+        specs, nspecs, transfer_container);
   }
 
   // signal stuff

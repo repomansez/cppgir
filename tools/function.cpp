@@ -443,77 +443,59 @@ public:
       auto &&cppreftype = tinfo.first.cppreftype(pinfo.transfer);
       auto tmpvar = pname + "_w";
       auto unwrapvar = pname + "_i";
-      std::string exp_data, exp_size, unwrapsetup;
-      auto boxedfull = [&pinfo](const TypeInfo &tinfo) {
-        return (pinfo.transfer == TRANSFER_FULL) && (tinfo.flags & TYPE_BOXED);
-      };
+      std::string coltype;
+      std::string coleltype = tinfo.first.argtype;
       if (flags & TYPE_MAP) {
-        unwrapsetup = fmt::format("auto && {} = {}", unwrapvar, pname);
-        auto cpp_map = fmt::format("std::map<{}, {}>", tinfo.first.cpptype,
-            tinfo.second.cppreftype(pinfo.transfer));
-        if (boxedfull(tinfo.second)) {
-          cpp_decl = fmt::format("{} && {}", cpp_map, pname);
-          // hackety hack
-          unwrapvar = fmt::format("{}({})", MOVE, unwrapvar);
-        } else {
-          cpp_decl = fmt::format("const {} & {}", cpp_map, pname);
-        }
+        coltype = get_list_type(tinfo);
+        coleltype = fmt::format(
+            "std::pair<{}, {}>", tinfo.first.argtype, tinfo.second.argtype);
       } else if ((flags & TYPE_LIST) || tinfo.zeroterminated) {
-        auto cpp_list = fmt::format("std::vector<{}>", cppreftype);
-        // NULL array and empty array (with a single NULL member) are distinct
-        if (ctx.options.optional && tinfo.zeroterminated && pinfo.nullable)
-          cpp_list = fmt::format("gi::optional<{}>", cpp_list);
-        if (boxedfull(tinfo.first)) {
-          cpp_decl = fmt::format("{} && {}", cpp_list, pname);
-        } else {
-          cpp_decl = fmt::format("const {} & {}", cpp_list, pname);
-        }
-        auto ltype = (flags & TYPE_LIST)
-                         ? ctype.substr(0, ctype.size() - 1)
-                         : fmt::format("traits::ctype<{}>::type", cppreftype);
-        std::string termination;
-        if (!(flags & TYPE_LIST))
-          termination = tinfo.zeroterminated ? "true" : "false";
-        // forward reference from parameter declaration to range
-        unwrapsetup =
-            fmt::format("auto {} = detail::make_list_unwrap_range<{}> "
-                        "(std::forward<decltype({})>({}){}{})",
-                unwrapvar, ltype, pname, pname, termination.size() ? ", " : "",
-                termination);
+        if (flags & TYPE_LIST)
+          coltype = get_list_type(tinfo);
+        if (tinfo.zeroterminated)
+          coltype = "gi::ZTSpan";
       } else if (tinfo.fixedsize) {
-        cpp_decl = fmt::format("{} {}[{}]", cppreftype, pname, tinfo.fixedsize);
-        exp_data = pname;
-        exp_size = std::to_string(tinfo.fixedsize);
+        coltype = fmt::format("gi::FSpan<{}>", tinfo.fixedsize);
       } else {
         // need length parameter
         auto len = tinfo.length;
         auto it = len >= 0 ? paraminfo.find(len) : paraminfo.end();
         if (it == paraminfo.end())
           throw skip("array has invalid length parameter");
-        // NOTE a pointer/size representation is used here on cpp side
-        // while that may be less natural than a particular container
-        // it avoids forcing the caller to use a specific container/view
-        // this is an input parameter, so add const
-        // (as what will be passed is likely const)
-        cpp_decl = fmt::format("const {} * {}", cppreftype, pname);
-        exp_data = pname;
-        auto &linfo = it->second;
-        exp_size = linfo.name;
-        callexps.emplace_back(len, fmt::format("{}.size()", tmpvar));
-        def.cpp_decl[len] = linfo.tinfo.cpptype + " " + linfo.name;
+        const bool basicvalue = (tinfo.first.flags & TYPE_BASIC) &&
+                                (tinfo.first.flags & TYPE_VALUE);
+        // annotations are often wrong with low-level buffers
+        // so stick to simple interface below in that case
+        // (which also works in case of bogus in/out mixup)
+        if (!basicvalue) {
+          callexps.emplace_back(len, fmt::format("{}._size()", pname));
+          coltype = "gi::DSpan";
+        } else {
+          // this is an input parameter, so add const
+          // (as what will be passed is likely const)
+          cpp_decl = fmt::format("const {} * {}", cppreftype, pname);
+          // plain basic case, so essentially pass-through
+          auto &linfo = it->second;
+          callexps.emplace_back(param_no, pname);
+          def.cpp_decl[len] = linfo.tinfo.cpptype + " " + linfo.name;
+          callexps.emplace_back(len, linfo.name);
+        }
       }
-      // remaining array prep
-      if (unwrapsetup.empty())
-        unwrapsetup = fmt::format(
-            "auto {} = detail::make_list_unwrap_range ({}, {}, {})", unwrapvar,
-            exp_data, exp_size, tinfo.zeroterminated ? "true" : "false");
-      auto s = fmt::format("auto {} = unwrap ({}, {}, direction_in)", tmpvar,
-          unwrapvar, get_transfer_parameter(pinfo.transfer));
-      def.pre_call.push_back(unwrapsetup);
-      def.pre_call.push_back(s);
-      callexp = fmt::format("{}.gobj_({})", tmpvar,
-          (transfer != TRANSFER_NOTHING ? "true" : "false"));
-      callexps.emplace_back(param_no, callexp);
+      if (coltype.size() && coleltype.size()) {
+        auto cpp_list = fmt::format("gi::CollectionParameter<{}, {}, {}>",
+            coltype, coleltype, get_transfer_parameter(pinfo.transfer, true));
+        cpp_decl = fmt::format("{} {}", cpp_list, pname);
+        // move needed in case of full transfer with single ownership
+        // so let's move anyways in all cases
+        unwrapvar = fmt::format("{}({})", MOVE, pname);
+        auto s = fmt::format("auto {} = unwrap ({}, {}, direction_in)", tmpvar,
+            unwrapvar, get_transfer_parameter(pinfo.transfer));
+        def.pre_call.push_back(s);
+        callexps.emplace_back(param_no, tmpvar);
+      } else {
+        // plain case above should have handled
+        assert(callexps.size());
+      }
     } else {
       throw std::logic_error("invalid flags");
     }
@@ -571,17 +553,38 @@ public:
     return defaultable;
   }
 
+  std::string get_list_type(const GeneratorBase::ArgInfo &info)
+  {
+    assert(info.flags & (TYPE_LIST | TYPE_MAP));
+    // should be in qualified GLib.listsuffix form
+    assert(info.girname.find("GLib.") == 0);
+    auto c = info.girname;
+    c.erase(c.begin() + 1, c.begin() + 5);
+    return c;
+  }
+
   std::string make_out_type(const Parameter &pinfo)
   {
     const auto &info = pinfo.tinfo;
     if (!info.flags)
       throw skip(fmt::format("return type {} not supported", info.cpptype));
     else if (info.flags & (TYPE_LIST | TYPE_ARRAY)) {
-      return fmt::format(
-          "std::vector<{}>", info.first.cppreftype(pinfo.transfer));
+      std::string listtype;
+      if (info.flags & TYPE_LIST) {
+        listtype = get_list_type(pinfo.tinfo);
+      } else if (info.zeroterminated) {
+        listtype = "gi::ZTSpan";
+      } else if (info.fixedsize) {
+        listtype = fmt::format("gi::FSpan<{}>", info.fixedsize);
+      } else {
+        listtype = "gi::DSpan";
+      }
+      return fmt::format("gi::Collection<{}, {}, {}>", listtype,
+          info.first.argtype, get_transfer_parameter(pinfo.transfer, true));
     } else if (info.flags & TYPE_MAP) {
-      return fmt::format("std::map<{}, {}>", info.first.cpptype,
-          info.second.cppreftype(pinfo.transfer));
+      return fmt::format("gi::Collection<{}, std::pair<{}, {}>, {}>",
+          get_list_type(pinfo.tinfo), info.first.argtype, info.second.argtype,
+          get_transfer_parameter(pinfo.transfer, true));
     } else if ((info.flags & TYPE_BOXED) && pinfo.callerallocates) {
       // these always really have transfer full semantics;
       // the caller has performed allocation and thus has ownership
@@ -598,14 +601,15 @@ public:
   }
 
   void process_param_out_array(int param_no, const Parameter &pinfo,
-      const Options & /*options*/, FunctionData &def)
+      const Options &options, FunctionData &def)
   {
     auto pname = pinfo.name;
     auto &tinfo = pinfo.tinfo;
-    auto &transfer = pinfo.transfer;
+    auto transfer = pinfo.transfer;
     bool inout = pinfo.direction == DIR_INOUT;
+    bool as_param = (options.output == opt_output::PARAM) || inout;
 
-    std::string exp_outdata(pname), exp_size;
+    std::string exp_size;
     int length = -1;
     Parameter *plinfo = nullptr;
 
@@ -642,7 +646,13 @@ public:
     auto tname_cpp = pname + "_cpptype";
     auto tname_cpp_def = fmt::format(
         "typedef {} {}", tinfo.first.cppreftype(pinfo.transfer), tname_cpp);
+    auto tname_c = pname + "_ctype";
+    auto tname_c_def =
+        fmt::format("typedef traits::ctype<{}>::type {}", tname_cpp, tname_c);
     auto outvar = (pname.size() ? pname : "_ret") + "_o";
+    auto cppouttype = make_out_type(pinfo);
+    std::string wrap_data;
+    std::string cppoutvar;
     if (pinfo.callerallocates) {
       if ((tinfo.first.flags & TYPE_BASIC) &&
           (tinfo.first.flags & TYPE_VALUE)) {
@@ -653,73 +663,71 @@ public:
           def.c_call[length] = plinfo->name;
         return;
       }
+      // pretty much expected
+      if (plinfo && plinfo->direction != DIR_IN)
+        throw skip("unexpected length parameter");
       // vexing parse parentheses
       def.pre_call.push_back(tname_cpp_def);
+      def.pre_call.push_back(tname_c_def);
       def.pre_call.push_back(fmt::format(
-          "std::vector<{}> {} (({}))", tname_cpp, outvar, exp_size));
-      def.c_call[param_no] = fmt::format("{}.data()", outvar);
+          "detail::unique_ptr<{}> {} ((g_malloc_n({}, sizeof({}))))", tname_c,
+          outvar, exp_size, tname_c));
+      def.c_call[param_no] = fmt::format("{}.get()", outvar);
       if (length >= 0)
-        def.c_call[length] = fmt::format("{}.size()", outvar);
-      def.post_call.push_back(
-          fmt::format("detail::wrap_array ({}.data(), {}, {}.size(), {})",
-              outvar, get_transfer_parameter(transfer), outvar, pname));
+        def.c_call[length] = exp_size;
+      wrap_data = "outvar.release()";
+      // normalize transfer as we allocated above
+      if (transfer != TRANSFER_FULL)
+        transfer = TRANSFER_CONTAINER;
     } else {
-      auto tname_c = pname + "_ctype";
       if (pinfo.direction != DIR_RETURN) {
         // prepare an output parameter var
         def.pre_call.push_back(tname_cpp_def);
-        def.pre_call.push_back(fmt::format(
-            "typedef traits::ctype<{}>::type {}", tname_cpp, tname_c));
+        def.pre_call.push_back(tname_c_def);
         def.pre_call.push_back(fmt::format("{} *{}", tname_c, outvar));
         def.c_call[param_no] = fmt::format("({}) &{}", pinfo.ptype, outvar);
       } else {
         // assign return to var
         def.ret_format = fmt::format("auto {} = {{}}", outvar);
       }
-      auto cppoutvar = pname;
-      auto cppouttype = make_out_type(pinfo);
-      bool cppcontainer = false;
+      wrap_data = outvar;
+      cppoutvar = pname;
       if (length >= 0) {
         auto &linfo = *plinfo;
+        // in either case, lvalue container as parameter/return
+        def.cpp_decl[param_no] = fmt::format(cppouttype + " & " + cppoutvar);
+        // arranged above
+        assert(exp_size == linfo.name);
         if (linfo.direction != DIR_IN) {
-          // oops, exception case on declaration
-          // an lvalue container as parameter/return, no size
-          // parameter
-          cppcontainer = true;
-          def.cpp_decl[param_no] = fmt::format(cppouttype + " & " + cppoutvar);
+          // no size parameter in Cpp signature, use local variable
           def.cpp_decl.erase(length);
           def.pre_call.push_back(
               fmt::format("{} {}", linfo.tinfo.cpptype, linfo.name));
           def.c_call[length] = fmt::format("&{}", linfo.name);
-          // arranged above
-          assert(exp_size == linfo.name);
         } else {
+          // use/keep input size parameter in Cpp signature
           def.c_call[length] = exp_size;
-          exp_outdata = cppoutvar;
         }
       }
-      // tweak the array return case
-      // uses cpp container return in all cases
-      if (pinfo.direction == DIR_RETURN) {
-        cppcontainer = true;
+      // in case return; always use container wrapper as return
+      if (pinfo.direction == DIR_RETURN || (!as_param && length >= 0)) {
         // so no cpp parameter
         def.cpp_decl.erase(param_no);
         // output container is temp helper var instead
-        cppoutvar = "_temp_ret";
-        def.pre_call.push_back(fmt::format("{} {}", cppouttype, cppoutvar));
+        // make name if return value
+        if (cppoutvar.empty())
+          cppoutvar = "_temp_ret";
+        def.post_call.push_back(fmt::format("{} {}", cppouttype, cppoutvar));
         def.cpp_outputs.push_back({cppouttype, cppoutvar});
       }
-      if (cppcontainer) {
-        // ensure pre-allocate prior to transform copy
-        exp_outdata = cppoutvar + ".data()";
-        def.post_call.push_back(
-            fmt::format("{}.resize({})", cppoutvar, exp_size));
-      }
-      def.post_call.push_back(fmt::format("detail::wrap_array ({}, {}, {}, {})",
-          outvar, get_transfer_parameter(transfer), exp_size, exp_outdata));
-      if (transfer != TRANSFER_NOTHING)
-        def.post_call.push_back(fmt::format("g_free ({})", outvar));
     }
+    if (cppoutvar.empty()) {
+      cppoutvar = pname + "_temp_wrap_";
+      def.post_call.push_back(fmt::format("{} {}", cppouttype, cppoutvar));
+    }
+    def.post_call.push_back(
+        fmt::format("{} = gi::wrap_to<{}>({}, {}, {})", cppoutvar, cppouttype,
+            wrap_data, exp_size, get_transfer_parameter(transfer)));
   }
 
   // returns defaultable status
@@ -746,8 +754,8 @@ public:
 
     if (pinfo.direction == DIR_RETURN) {
       // FIXME ?? what about array return with size param
-      // (e.g. gst_adapter_map) ?? annotation is not correctly generated
-      // btw
+      // (e.g. gst_adapter_map)
+      // ?? annotation is not correctly generated btw
       def.transfers.push_back(pinfo.transfer);
       if (tinfo.cpptype == CPP_VOID) {
         def.ret_format = "{}";
@@ -758,7 +766,8 @@ public:
         def.cpp_outputs.push_back({cpp_ret,
             fmt::format(
                 make_wrap_format(tinfo, transfer,
-                    ctx.options.optional && pinfo.nullable && func.lib_symbol),
+                    ctx.options.optional && pinfo.nullable && func.lib_symbol,
+                    cpp_ret),
                 tmpvar)});
       }
       return false;
@@ -864,7 +873,8 @@ public:
         optional ? fmt::format("{} ? {} : nullptr", pname, call) : call;
     auto wrapf = fmt::format(
         make_wrap_format(otinfo, transfer,
-            ctx.options.optional && pinfo.nullable && func.lib_symbol),
+            ctx.options.optional && pinfo.nullable && func.lib_symbol,
+            paramtype),
         outvar);
     // assign post call or return
     if (as_param) {

@@ -163,6 +163,9 @@ struct is_type_complete<T, typename if_valid_type<decltype(sizeof(T))>::type>
 {};
 
 template<typename T>
+using is_decayed = std::is_same<typename std::decay<T>::type, T>;
+
+template<typename T>
 using is_cboxed =
     typename std::conditional<std::is_base_of<detail::CBoxed, T>::value,
         std::true_type, std::false_type>::type;
@@ -563,7 +566,8 @@ unwrap(const T &v, const transfer_full_t &, const direction_t &, std::true_type)
 }
 
 // rvalue
-template<typename T>
+template<typename T,
+    typename std::enable_if<!traits::is_reftype<T>::value>::type * = nullptr>
 inline typename traits::ctype<T>::type
 unwrap(T &&v, const transfer_full_t &, const direction_t &, std::false_type)
 {
@@ -581,6 +585,53 @@ unwrap(T &&v, const transfer_full_t &t, const direction_t &d = direction_dummy)
   // universal reference dispatch
   return detail::unwrap(
       std::forward<T>(v), t, d, std::is_lvalue_reference<T>());
+}
+
+// container types
+template<typename T, typename Transfer,
+    typename std::decay<T>::type::_detail::DataType * = nullptr>
+inline typename std::decay<T>::type::_detail::DataType
+unwrap(T &&v, const Transfer &t, const direction_t &d = direction_dummy)
+{
+  // universal reference dispatch
+  return std::forward<T>(v)._unwrap(t, d);
+}
+
+// to wrap a container, the target wrapped type needs to be explicitly specified
+// (in particular the contained element type)
+// (target type should be decay'ed type)
+
+// generic case, let wrap take care of it (usually no target type is needed)
+template<typename TargetType, typename CType, typename Transfer,
+    typename Direction,
+    decltype(wrap(std::declval<typename std::decay<CType>::type>(), Transfer(),
+        Direction())) * = nullptr>
+TargetType
+wrap_to(CType v, const Transfer &t, const Direction &d)
+{
+  static_assert(traits::is_decayed<TargetType>::value, "");
+  return wrap(v, t, d);
+}
+
+// container case
+template<typename TargetType, typename CType, typename Transfer,
+    typename TargetType::_detail::DataType * = nullptr>
+TargetType
+wrap_to(CType v, const Transfer &t, const direction_t & = direction_dummy)
+{
+  static_assert(traits::is_decayed<TargetType>::value, "");
+  return TargetType::template _wrap<TargetType>(v, t);
+}
+
+// container size case
+template<typename TargetType, typename CType, typename Transfer,
+    typename TargetType::_detail::DataType * = nullptr>
+TargetType
+wrap_to(CType v, int s, const Transfer &t,
+    const direction_t & = direction_dummy)
+{
+  static_assert(traits::is_decayed<TargetType>::value, "");
+  return TargetType::template _wrap<TargetType>(v, s, t);
 }
 
 // string conversion
