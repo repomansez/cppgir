@@ -6,7 +6,7 @@ from GObject-Introspection annotations into a set of C++ files defining
 suitable namespaces, classes and other types that together from a C++ binding.
 In this way, the plain C libraries and objects become available as native
 objects along with (RAII) managed resource handling.  The generated code
-only requires a C++11 compiler and library (as well as obviously the underlying
+only requires a C++14 compiler and library (as well as obviously the underlying
 C headers and libraries that are being wrapped).
 
 
@@ -67,7 +67,7 @@ default ignore files in `data` directory have to explicitly specified as well
 (using either option or environment variable as specified in manual).
 
 That's it, all wrapping code is now available in `/tmp/gi` (in a number of
-subdirectories). It only requires a C++11 compiler and library and can be
+subdirectories). It only requires a C++14 compiler and library and can be
 included and compiled into the target library or executable. The latter then
 has no additional dependencies other than the plain C libraries (gstreamer and
 lower level ones in this case).

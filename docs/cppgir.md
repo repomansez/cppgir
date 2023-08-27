@@ -10,7 +10,7 @@ cppgir(1) - GObject-Introspection C++ binding wrapper generator
 ## DESCRIPTION
 
 `cppgir` reads each of the specified GIR and converts these (and any
-dependencies) into C++11 wrapper code that collectively then make up a
+dependencies) into C++14 wrapper code that collectively then make up a
 'binding' (in
 [GObject-Introspection](https://wiki.gnome.org/Projects/GObjectIntrospection)
 terminology). Each GIR can be specified as a full pathname to the `.gir` file
