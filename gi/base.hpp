@@ -138,6 +138,9 @@ struct is_bitfield : public std::false_type
 
 } // namespace repository
 
+struct transfer_full_t;
+struct transfer_none_t;
+
 namespace traits
 {
 template<typename T, typename U = void>
@@ -287,17 +290,24 @@ struct ctype<std::string, void>
   typedef char *type;
 };
 
+template<typename T1, typename T2>
+struct ctype<std::pair<T1, T2>>
+{
+  typedef std::pair<typename ctype<T1>::type, typename ctype<T2>::type> type;
+};
+
 // conversely
 // return corresponding cpp type (if known)
 // (string and basic type not considered)
 // preserve const
-template<typename T, typename Enable = void>
+template<typename T, typename Transfer = transfer_full_t,
+    typename Enable = void>
 struct cpptype
 {};
 
 // generic
 template<typename T>
-struct cpptype<T *,
+struct cpptype<T *, transfer_full_t,
     typename if_valid_type<typename repository::declare_cpptype_of<
         typename std::remove_const<T>::type>::type>::type>
 {
@@ -308,7 +318,7 @@ struct cpptype<T *,
 };
 
 template<typename T>
-struct cpptype<T,
+struct cpptype<T, transfer_full_t,
     typename if_valid_type<typename repository::declare_cpptype_of<
         typename std::remove_const<T>::type>::type>::type>
 {
@@ -320,9 +330,36 @@ struct cpptype<T,
 
 // basic cases passthrough
 template<typename T>
-struct cpptype<T, typename std::enable_if<std::is_fundamental<T>::value>::type>
+struct cpptype<T, transfer_full_t,
+    typename std::enable_if<std::is_fundamental<T>::value ||
+                            std::is_same<T, gpointer>::value ||
+                            std::is_same<T, gconstpointer>::value>::type>
 {
   typedef T type;
+};
+
+template<>
+struct cpptype<char *, transfer_full_t>
+{
+  using type = std::string;
+};
+
+// handle none transfer case
+template<typename T>
+struct cpptype<T, transfer_none_t>
+{
+  using CppType = typename cpptype<T, transfer_full_t>::type;
+  template<typename TT, typename Enable = void>
+  struct map_type
+  {
+    using type = TT;
+  };
+  template<typename TT>
+  struct map_type<TT, typename if_valid_type<typename TT::ReferenceType>::type>
+  {
+    using type = typename TT::ReferenceType;
+  };
+  using type = typename map_type<CppType>::type;
 };
 
 // map owning box type to corresponding reference box type
