@@ -144,7 +144,8 @@ public:
     // still guessing here that all-0 makes for a decent init :-(
     CType tmp;
     memset(&tmp, 0, sizeof(tmp));
-    this->data_.reset((CType *)g_boxed_copy(this->get_type_(), &tmp));
+    this->data_.reset(
+        (CType *)g_boxed_copy(this->get_type_(), &tmp), this->_deleter);
   }
 
   // essentially g_boxed_copy that can be overridden by subclass if so
