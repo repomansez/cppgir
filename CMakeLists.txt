@@ -157,13 +157,21 @@ endif ()
 ## TEST ##
 
 if (BUILD_TESTING AND GOBJECT_FOUND)
-    add_executable(gi-test test/main.cpp
+    add_library(ltest
         test/test_object.c test/test_object.h test/test_boxed.c test/test_boxed.h)
-    target_include_directories(gi-test PRIVATE "gi" "override")
-    target_link_libraries(gi-test gi ${GOBJECT_LDFLAGS})
-    target_compile_options(gi-test PRIVATE ${GOBJECT_CFLAGS})
+    target_include_directories(ltest PUBLIC "gi" "override")
+    target_link_libraries(ltest gi ${GOBJECT_LDFLAGS})
+    target_compile_options(ltest PUBLIC ${GOBJECT_CFLAGS})
 
+    add_executable(gi-test test/main.cpp)
+    target_link_libraries(gi-test PRIVATE ltest)
     add_test(NAME gi-test COMMAND gi-test)
+
+    # a C++17 version of the above
+    add_executable(gi-test-17 test/main.cpp)
+    target_link_libraries(gi-test-17 PRIVATE ltest)
+    set_property(TARGET gi-test-17 PROPERTY CXX_STANDARD 17)
+    add_test(NAME gi-test-17 COMMAND gi-test-17)
 endif ()
 
 ## EXAMPLES ##

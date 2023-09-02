@@ -609,6 +609,12 @@ get_value(std::string &x)
   return x;
 }
 
+std::string
+get_value(gi::cstring &x)
+{
+  return x;
+}
+
 template<typename T>
 auto
 get_value(T &x) -> decltype(unwrap(x, transfer_none, direction_in))
@@ -850,6 +856,13 @@ test_collection()
     std::map<std::string, std::string> m{{"x", "foo"}, {"y", "bar"}};
     check_collection(std::move(m), transfer_full, LVHandler());
   }
+  { // cstring
+    std::vector<gi::cstring> v{"foo", "bar"};
+    check_collection(std::move(v), transfer_full, LVHandler());
+    // map
+    std::map<gi::cstring, gi::cstring> m{{"x", "foo"}, {"y", "bar"}};
+    check_collection(std::move(m), transfer_full, LVHandler());
+  }
   { // plain
     std::vector<int> v{2, 3};
     auto w = v;
@@ -890,6 +903,14 @@ test_collection()
     check_collection(std::move(v), transfer_container, LVHandler());
     // map
     std::map<std::string, std::string> m{{"x", "foo"}, {"y", "bar"}};
+    check_collection(std::move(m), transfer_container, LVHandler());
+  }
+  { // cstring
+    std::vector<gi::cstring> v{"foo", "bar"};
+    std::vector<gi::cstring_v> w{v.begin(), v.end()};
+    check_collection(std::move(w), transfer_container, LVHandler());
+    // map
+    std::map<gi::cstring, gi::cstring_v> m{{"x", v.front()}, {"y", v.back()}};
     check_collection(std::move(m), transfer_container, LVHandler());
   }
   { // plain
@@ -947,6 +968,16 @@ test_collection()
         std::move(v), transfer_none, LVHandler());
     // map
     std::map<std::string, std::string> m{{"x", "foo"}, {"y", "bar"}};
+    check_collection<CollectionHolderProxy>(
+        std::move(m), transfer_none, LVHandler());
+  }
+  { // cstring
+    std::vector<gi::cstring> v{"foo", "bar"};
+    std::vector<gi::cstring_v> w{v.begin(), v.end()};
+    check_collection<CollectionHolderProxy>(
+        std::move(w), transfer_none, LVHandler());
+    // map
+    std::map<gi::cstring, gi::cstring_v> m{{"x", v.front()}, {"y", v.back()}};
     check_collection<CollectionHolderProxy>(
         std::move(m), transfer_none, LVHandler());
   }
@@ -1039,6 +1070,232 @@ test_collection()
       bv = std::move(ln);
       assert(bv.empty());
     }
+  }
+}
+
+namespace string_helpers
+{
+struct MyView
+{
+  const char *c_str() const { return nullptr; }
+  size_t size() const { return 0; }
+};
+
+struct MyViewCustom
+{};
+
+using cstr = detail::cstring;
+using cstrv = detail::cstring_v;
+
+template<typename StringType>
+void
+check_string()
+{
+  constexpr bool is_view = std::is_same<cstrv, StringType>::value;
+  // construct
+  const char *STR = "ab";
+  StringType cs(STR);
+  assert((cs.data() == STR) == is_view);
+  std::string s("cd");
+  StringType tcs(s);
+  cs = s;
+  assert((cs.data() == s.data()) == is_view);
+  cstrv csv(cs);
+  assert(csv.data() == cs.data());
+  tcs = std::move(cs);
+  assert(tcs.data() == csv.data());
+  cs = std::move(tcs);
+  assert(cs.data() == csv.data());
+  // ops
+  for (auto &c : cs)
+    assert(c);
+  assert(cs.size() == s.size());
+  assert(cs.length() == cs.size());
+  assert(!cs.empty());
+  assert(cs.at(0) == s.at(0));
+  assert(cs[0] == s[0]);
+  assert(cs.front() == s.front());
+  assert(cs.compare(cs) == 0);
+  assert(cs.find(s) == 0);
+  assert(cs.find(s, 1) == cs.npos);
+  assert(cs.rfind(s) == 0);
+  assert(cs.rfind(s, 1) == cs.npos);
+
+  // assign/construct to string
+  std::string ns{cs};
+  assert(ns == s);
+  ns = cs;
+  assert(ns == s);
+  assert(ns == cs);
+  assert(cs == cs);
+  ns = "xy";
+  assert(cs <= ns);
+  assert(cs < ns);
+  assert(ns > cs);
+  assert(ns >= cs);
+  assert(ns != cs);
+
+  // construct using convert
+  {
+    MyViewCustom cv;
+    StringType cs(cv);
+    assert(!cs);
+  }
+  cs.swap(tcs);
+  assert(tcs);
+  cs = nullptr;
+  assert(!cs);
+
+  assert(!s.empty());
+  {
+    std::map<StringType, int> m;
+    cs = s;
+    m[cs] = 5;
+    assert(m[cs] == 5);
+  }
+  {
+    std::unordered_map<StringType, int> m;
+    cs = s;
+    m[cs] = 5;
+    assert(m[cs] == 5);
+  }
+
+#if __cplusplus >= 201703L
+  // C++17 specifics
+  cs = std::nullopt;
+  std::optional<std::string> os;
+  cs = os;
+  assert(!cs);
+  os = s;
+  cs = os;
+  assert(cs == s);
+  os = std::nullopt;
+  os = cs;
+  assert(os && os.value() == s);
+  cs = nullptr;
+  assert(!cs);
+  os = cs.opt_();
+  assert(!os);
+
+  cs = STR;
+  assert(cs.find_first_of("b") == 1);
+  assert(cs.find_first_of('b') == 1);
+#endif
+}
+
+} // namespace string_helpers
+
+namespace gi
+{
+namespace convert
+{
+template<typename Transfer>
+struct converter<string_helpers::MyViewCustom, detail::cstr<Transfer>>
+    : public converter_base<string_helpers::MyViewCustom,
+          detail::cstr<Transfer>>
+{
+  static detail::cstr<Transfer> convert(const string_helpers::MyViewCustom &v)
+  {
+    (void)v;
+    return nullptr;
+  }
+};
+} // namespace convert
+} // namespace gi
+
+void
+test_string()
+{
+  using namespace string_helpers;
+  { // generic
+    check_string<cstr>();
+    check_string<cstrv>();
+  }
+
+  std::string s("xy");
+  { // string only
+    cstr cs(s, 1, 1);
+    {
+      MyView cv;
+      cstr cs(cv);
+      assert(!cs);
+    }
+    {
+      auto *s = (char *)g_malloc0(5);
+      cstr cs(s, transfer_full);
+      assert(cs.data() == s);
+    }
+    // ops
+    cs = s;
+    cs = cs + s;
+    assert(cs == s + s);
+    assert(cs.size() == 4);
+    cs = s;
+    cs = s + cs;
+    assert(cs == s + s);
+    cs.pop_back();
+    assert(cs.size() == 3);
+    cs.push_back(s.back());
+    assert(cs.size() == 4);
+    assert(cs == s + s);
+    cs = cs.substr(0, 2);
+    assert(cs == s);
+    cs += s;
+    assert(cs == s + s);
+    cs.assign(2, 'x');
+    assert(cs == "xx");
+    cs = 'y' + cs;
+    assert(cs == "yxx");
+    cs = cs + 'y';
+    assert(cs == "yxxy");
+    cs.clear();
+    assert(!cs);
+    cs = s;
+    auto sp = unwrap(std::move(cs), transfer_full);
+    assert(s == sp);
+    assert(sp);
+    assert(!cs);
+    cs = cstr{sp, transfer_full};
+    assert(cs.data() == sp);
+    sp = unwrap(std::move(cs), transfer_full);
+    assert(!cs);
+    cs = wrap(sp, transfer_full);
+    assert(cs.data() == sp);
+
+    // C++17 string view
+#if __cplusplus >= 201703L
+    std::string_view sv(s);
+    cs = sv;
+    assert(cs.data() != sv.data());
+    assert(sv == cs);
+    assert(cs == sv);
+    sv = "zz";
+    assert(cs <= sv);
+    assert(cs < sv);
+    assert(sv > cs);
+    assert(sv >= cs);
+    assert(sv != cs);
+#endif
+  }
+
+  { // view only
+    cstrv cv(s);
+    assert(cv.data() == s.data());
+    cv.remove_prefix(1);
+    assert(cv.size() == s.size() - 1);
+    assert(cv == s.substr(1));
+    const cstrv ccv(s);
+    std::string ns(ccv);
+  }
+
+  { // combination
+    cstr cs("blah");
+    cstrv cv(cs);
+    assert(cv.data() == cs.data());
+    cv = cs;
+    assert(cv.data() == cs.data());
+    cs = cv;
+    assert(cs.data() != cv.data());
   }
 }
 
@@ -1912,6 +2169,7 @@ main(int argc, char *argv[])
   test_trait();
   test_wrap();
   test_collection();
+  test_string();
   test_exception();
   test_enumflag();
   test_value();

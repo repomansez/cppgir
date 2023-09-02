@@ -34,6 +34,7 @@
 #include "expected.hpp"
 #include "object.hpp"
 #include "objectclass.hpp"
+#include "string.hpp"
 
 // check that include path has been setup properly to include override
 #if defined(__has_include)
