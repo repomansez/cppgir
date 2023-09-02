@@ -114,7 +114,7 @@ struct ListIterator : private noncopyable,
 
   explicit operator bool()
   {
-    return (size_ < 0 ? !!(*it_) : it_ - this->p_ < size_);
+    return this->p_ && (size_ < 0 ? !!(*it_) : it_ - this->p_ < size_);
   }
 
   T next() { return *(it_++); }
