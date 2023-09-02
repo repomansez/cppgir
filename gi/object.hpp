@@ -8,8 +8,6 @@
 #include "paramspec.hpp"
 #include "value.hpp"
 
-#include <iostream>
-
 namespace gi
 {
 namespace detail
