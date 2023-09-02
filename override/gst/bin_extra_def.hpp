@@ -20,9 +20,10 @@ public:
   template <typename Arg0, typename ...Args>
   GI_INLINE_DECL void add(Arg0 arg0, Args ...args) GI_NOEXCEPT_DECL(true) {
     super::add(gi::object_cast<Gst::Element>(arg0));
-    if constexpr (0 < sizeof...(Args)) {
-      add(args...);
-    }
+    // We don't need extra code to stop the recursion because of `using
+    // super::add` above. When the number of arguments reaches 1, the base class
+    // `add` will be called.
+    add(args...);
   }
 
 }; // class
