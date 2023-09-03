@@ -2,6 +2,7 @@
 #define GI_EXCEPTION_HPP
 
 #include "base.hpp"
+#include "wrap.hpp"
 
 #include <exception>
 #include <glib.h>
@@ -10,18 +11,6 @@ namespace gi
 {
 namespace detail
 {
-template<typename E>
-[[noreturn]] inline void
-try_throw(E &&e)
-{
-#if GI_CONFIG_EXCEPTIONS
-  throw std::forward<E>(e);
-#else
-  (void)e;
-  abort();
-#endif
-}
-
 inline std::logic_error
 transform_error(GType tp, const char *name = nullptr)
 {

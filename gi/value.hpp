@@ -1,8 +1,8 @@
 #ifndef GI_VALUE_HPP
 #define GI_VALUE_HPP
 
-#include "base.hpp"
 #include "exception.hpp"
+#include "wrap.hpp"
 
 #include <gobject/gvaluecollector.h>
 

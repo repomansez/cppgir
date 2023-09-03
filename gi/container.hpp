@@ -2,6 +2,8 @@
 #define GI_CONTAINER_HPP
 
 #include "base.hpp"
+#include "wrap.hpp"
+
 #include <iterator>
 #include <map>
 #include <vector>
