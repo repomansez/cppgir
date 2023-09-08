@@ -1164,6 +1164,7 @@ public:
       try {
         auto &pinfo = p.second;
         assert(pinfo.name.size() || pinfo.direction == DIR_RETURN);
+        assert((pinfo.direction == DIR_RETURN) == (p.first == INDEX_RETURN));
         assert(pinfo.transfer.size());
         assert(pinfo.direction.size());
         auto annotation = annotate_parameter(pinfo);
