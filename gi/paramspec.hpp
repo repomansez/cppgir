@@ -64,16 +64,16 @@ template<typename T>
 struct ParamSpecFactory<T,
     typename std::enable_if<param_spec_constructor<T>::range_type::value>::type>
 {
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb, T min, T max, T _default,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb, T min, T max, T _default,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return param_spec_constructor<T>::new_(name.c_str(), nick.c_str(),
         blurb.c_str(), min, max, _default, (GParamFlags)flags);
   }
 
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb, T min, T max,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb, T min, T max,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return new_(name, nick, blurb, min, max, T{}, flags);
@@ -83,8 +83,8 @@ struct ParamSpecFactory<T,
 template<>
 struct ParamSpecFactory<bool>
 {
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb, bool _default,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb, bool _default,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_boolean(name.c_str(), nick.c_str(), blurb.c_str(),
@@ -95,8 +95,8 @@ struct ParamSpecFactory<bool>
 template<>
 struct ParamSpecFactory<gpointer>
 {
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_pointer(
@@ -107,8 +107,8 @@ struct ParamSpecFactory<gpointer>
 template<>
 struct ParamSpecFactory<std::string>
 {
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb, const std::string &_default,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb, const gi::cstring_v _default,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_string(name.c_str(), nick.c_str(), blurb.c_str(),
@@ -116,12 +116,16 @@ struct ParamSpecFactory<std::string>
   }
 };
 
+template<>
+struct ParamSpecFactory<gi::cstring> : public ParamSpecFactory<std::string>
+{};
+
 template<typename T>
 struct ParamSpecFactory<T,
     typename std::enable_if<traits::is_object<T>::value>::type>
 {
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_object(name.c_str(), nick.c_str(), blurb.c_str(),
@@ -133,8 +137,8 @@ template<typename T>
 struct ParamSpecFactory<T,
     typename std::enable_if<traits::is_boxed<T>::value>::type>
 {
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     return g_param_spec_boxed(name.c_str(), nick.c_str(), blurb.c_str(),
@@ -146,8 +150,8 @@ template<typename T>
 struct ParamSpecFactory<T,
     typename std::enable_if<traits::is_enum_or_bitfield<T>::value>::type>
 {
-  static GParamSpec *new_(const std::string &name, const std::string &nick,
-      const std::string &blurb, guint _default = 0,
+  static GParamSpec *new_(const gi::cstring_v name, const gi::cstring_v nick,
+      const gi::cstring_v blurb, guint _default = 0,
       ParamFlags flags = (ParamFlags)G_PARAM_READWRITE)
   {
     GType t = traits::gtype<T>::get_type();
@@ -194,17 +198,17 @@ public:
   }
 
   // special override case
-  static ParamSpec new_(const std::string &name, ParamSpec overridden)
+  static ParamSpec new_(const gi::cstring_v name, ParamSpec overridden)
   {
     return static_cast<ParamSpec &&>(
         super(g_param_spec_override(name.c_str(), overridden.gobj_())));
   }
 
-  std::string get_blurb() { return g_param_spec_get_blurb(gobj_()); }
+  gi::cstring_v get_blurb() { return g_param_spec_get_blurb(gobj_()); }
 
-  std::string get_nick() { return g_param_spec_get_nick(gobj_()); }
+  gi::cstring_v get_nick() { return g_param_spec_get_nick(gobj_()); }
 
-  std::string get_name() { return g_param_spec_get_name(gobj_()); }
+  gi::cstring_v get_name() { return g_param_spec_get_name(gobj_()); }
 
   GQuark get_name_quark() { return g_param_spec_get_name_quark(gobj_()); }
 

@@ -79,10 +79,35 @@ struct hash<std::string>
 };
 
 template<>
+struct hash<gi::cstring>
+{
+  static constexpr GHashFunc func = g_str_hash;
+};
+
+template<>
+struct hash<gi::cstring_v>
+{
+  static constexpr GHashFunc func = g_str_hash;
+};
+
+template<>
 struct equal<std::string>
 {
   static constexpr GEqualFunc func = g_str_equal;
 };
+
+template<>
+struct equal<gi::cstring>
+{
+  static constexpr GEqualFunc func = g_str_equal;
+};
+
+template<>
+struct equal<gi::cstring_v>
+{
+  static constexpr GEqualFunc func = g_str_equal;
+};
+
 } // namespace _traits
 
 /////////////////

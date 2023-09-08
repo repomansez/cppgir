@@ -206,6 +206,8 @@ GI_DECLARE_GTYPE_VALUE(double, G_TYPE_DOUBLE, double)
 GI_DECLARE_GTYPE(const char *, G_TYPE_STRING)
 GI_DECLARE_GTYPE(char *, G_TYPE_STRING)
 GI_DECLARE_GTYPE(std::string, G_TYPE_STRING)
+GI_DECLARE_GTYPE(gi::cstring, G_TYPE_STRING)
+GI_DECLARE_GTYPE(gi::cstring_v, G_TYPE_STRING)
 
 #undef GI_DECLARE_GTYPE_VALUE
 #undef GI_DECLARE_GTYPE
@@ -227,6 +229,12 @@ set_value(GValue *val, T v)
 
 inline void
 set_value(GValue *val, const std::string &s)
+{
+  g_value_set_string(val, s.c_str());
+}
+
+inline void
+set_value(GValue *val, gi::cstring_v s)
 {
   g_value_set_string(val, s.c_str());
 }
@@ -310,8 +318,10 @@ get_value(const GValue *val)
 }
 
 // sigh ...
-template<typename T, typename std::enable_if<
-                         std::is_same<T, std::string>::value>::type * = nullptr>
+template<typename T,
+    typename std::enable_if<std::is_same<T, std::string>::value ||
+                            std::is_base_of<detail::String, T>::value>::type * =
+        nullptr>
 inline T
 get_value(const GValue *val)
 {

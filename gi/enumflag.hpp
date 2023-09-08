@@ -94,7 +94,7 @@ public:
           "invalid value " + std::to_string((unsigned)v)));
   }
 
-  static self get_by_name(const std::string &name)
+  static self get_by_name(const gi::cstring_v name)
   {
     auto v = Traits::get_by_name(get_class(), name.c_str());
     if (!v)
@@ -102,7 +102,7 @@ public:
     else
       return self(v);
   }
-  static self get_by_nick(const std::string &nick)
+  static self get_by_nick(const gi::cstring_v nick)
   {
     auto v = Traits::get_by_nick(get_class(), nick.c_str());
     if (!v)
@@ -116,15 +116,9 @@ public:
     return static_cast<EnumType>(value_->value);
   }
 
-  std::string value_name() const noexcept
-  {
-    return detail::make_string(value_->value_name);
-  }
+  gi::cstring_v value_name() const noexcept { return value_->value_name; }
 
-  std::string value_nick() const noexcept
-  {
-    return detail::make_string(value_->value_nick);
-  }
+  gi::cstring_v value_nick() const noexcept { return value_->value_nick; }
 };
 
 } // namespace detail

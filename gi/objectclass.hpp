@@ -356,7 +356,7 @@ private:
     property_class_init(data->impl, g_class, (gpointer *)data->props);
   }
 
-  GType register_type(GType base_type, const std::string &klassname,
+  GType register_type(GType base_type, const gi::cstring_v klassname,
       const ClassInitNode &init_node, const interface_inits_t &itfs,
       const properties &props)
   {
@@ -420,7 +420,7 @@ private:
     return custom_type;
   }
 
-  void init(GType parent, const std::string &klassname,
+  void init(GType parent, const gi::cstring_v klassname,
       const ClassInitNode *node,
       const repository::GObject::construct_params &params,
       const properties &props)
@@ -447,7 +447,7 @@ private:
   }
 
 protected:
-  ObjectClass(GType parent, const std::string &klassname,
+  ObjectClass(GType parent, const gi::cstring_v klassname,
       const ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
@@ -455,7 +455,7 @@ protected:
     init(parent, klassname, &node, params, props);
   }
 
-  ObjectClass(const void *, GType parent, const std::string &klassname,
+  ObjectClass(const void *, GType parent, const gi::cstring_v klassname,
       const ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
@@ -543,7 +543,7 @@ protected:
   {}
 
   // constructor for inner inheritance chain
-  ClassTemplate(GType base, const std::string &klassname,
+  ClassTemplate(GType base, const gi::cstring_v klassname,
       const ObjectClass::ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
@@ -568,7 +568,7 @@ protected:
 
   // constructor for inner inheritance chain
   template<typename SubClass>
-  ClassTemplate(const SubClass *sub, GType base, const std::string &klassname,
+  ClassTemplate(const SubClass *sub, GType base, const gi::cstring_v klassname,
       const ObjectClass::ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
@@ -761,7 +761,7 @@ protected:
 
 public:
   static void install_property(ObjectClass *impl, GObjectClass *klass,
-      self_type *self, ParamSpec pspec, const std::string &name = "")
+      self_type *self, ParamSpec pspec, const gi::cstring_v name = "")
   {
     g_return_if_fail(impl);
     g_return_if_fail(klass);
@@ -826,7 +826,7 @@ class property : protected property_proxy<T>, public PropertyBase
 {
   T val_;
 
-  void add_property(ObjectClass *impl, const std::string &name)
+  void add_property(ObjectClass *impl, const gi::cstring_v name)
   {
     auto pspec = this->object_.find_property(name);
     // could have been defined already upon prior object creation
@@ -868,7 +868,7 @@ public:
     add_property(impl, this->pspec_.get_name());
   }
 
-  property(ObjectClass *impl, const std::string &name)
+  property(ObjectClass *impl, const gi::cstring_v name)
       : property_proxy<T>((Object)(*impl), ParamSpec())
   {
     add_property(impl, name);
@@ -951,7 +951,7 @@ class signal<R(Instance, Args...), Base>
 {
   typedef signal_proxy<R(Instance, Args...)> super;
 
-  static guint new_(const std::string &name, GType itype, SignalFlags flags)
+  static guint new_(const gi::cstring_v name, GType itype, SignalFlags flags)
   {
     // collect array of types
     GType types[] = {traits::gtype<Args>::get_type()...};
@@ -964,7 +964,7 @@ class signal<R(Instance, Args...), Base>
 
 public:
   signal(
-      Base *owner, const std::string &name, SignalFlags flags = (SignalFlags)0)
+      Base *owner, const gi::cstring_v name, SignalFlags flags = (SignalFlags)0)
       : super(*owner, name)
   {
     const GType itype = owner->gobj_type_();

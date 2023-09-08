@@ -50,10 +50,10 @@ compatible_type(GType expected, GType actual)
 }
 
 inline void
-check_signal_type(GType tp, const std::string &name, GType return_type,
+check_signal_type(GType tp, const gi::cstring_v name, GType return_type,
     GType *param_types, guint n_params)
 {
-  const std::string errmsg("expected ");
+  const char *errmsg("expected ");
   auto check_types = [tp, &name, &errmsg](const std::string &desc,
                          GType expected, GType actual) {
     // normalize
@@ -62,7 +62,7 @@ check_signal_type(GType tp, const std::string &name, GType return_type,
     if (expected == actual || compatible_type(expected, actual) ||
         g_type_is_a(expected, actual))
       return;
-    auto msg = errmsg;
+    std::string msg = errmsg;
     msg += desc + " type ";
     msg += detail::make_string(g_type_name(expected)) + " != ";
     msg += detail::make_string(g_type_name(actual));
@@ -79,7 +79,7 @@ check_signal_type(GType tp, const std::string &name, GType return_type,
   g_signal_query(id, &query);
   // check
   if (n_params != query.n_params + 1) {
-    auto msg = errmsg + "argument count ";
+    auto msg = std::string(errmsg) + "argument count ";
     msg += std::to_string(query.n_params);
     msg += " != " + std::to_string(n_params);
     detail::try_throw(invalid_signal_callback_error(tp, name, msg));
@@ -98,7 +98,7 @@ struct signal_type;
 template<typename R, typename... Args>
 struct signal_type<R(Args...)>
 {
-  static void check(GType tp, const std::string &name)
+  static void check(GType tp, const gi::cstring_v name)
   {
     // capture type info and delegate
     const int argcount = sizeof...(Args);
@@ -257,20 +257,20 @@ public:
   }
 
   template<typename V>
-  self &set_property(const std::string &propname, V &&val)
+  self &set_property(const gi::cstring_v propname, V &&val)
   {
     return set_property<V>(find_property(propname, true), std::forward<V>(val));
   }
 
   template<typename V>
-  self &set_properties(const std::string &propname, V &&val)
+  self &set_properties(const gi::cstring_v propname, V &&val)
   {
     return set_property<V>(propname, std::forward<V>(val));
   }
 
   // set a number of props
   template<typename V, typename... Args>
-  self &set_properties(const std::string &propname, V &&val, Args... args)
+  self &set_properties(const gi::cstring_v propname, V &&val, Args... args)
   {
     g_object_freeze_notify(gobj_());
 #if GI_CONFIG_EXCEPTIONS
@@ -289,7 +289,7 @@ public:
   }
 
 #ifdef GI_GOBJECT_PROPERTY_VALUE
-  self &set_property(const std::string &propname, Value val)
+  self &set_property(const gi::cstring_v propname, Value val)
   {
     g_object_set_property(gobj_(), propname.c_str(), val.gobj_());
     return *this;
@@ -310,13 +310,13 @@ public:
   }
 
   template<typename V>
-  V get_property(const std::string &propname) const
+  V get_property(const gi::cstring_v propname) const
   {
     return get_property<V>(propname.c_str());
   }
 
 #ifdef GI_GOBJECT_PROPERTY_VALUE
-  Value get_property(const std::string &propname) const
+  Value get_property(const gi::cstring_v propname) const
   {
     Value result;
     const gchar *name = propname.c_str();
@@ -327,7 +327,7 @@ public:
 #endif
 
   ParamSpec find_property(
-      const std::string &propname, bool _throw = false) const
+      const gi::cstring_v propname, bool _throw = false) const
   {
     GParamSpec *spec;
     if (g_type_is_a(gobj_type_(), G_TYPE_INTERFACE)) {
@@ -366,7 +366,7 @@ public:
 private:
   template<typename F, typename Functor>
   gulong connect_data(
-      const std::string &signal, Functor &&f, GConnectFlags flags)
+      const gi::cstring_v signal, Functor &&f, GConnectFlags flags)
   {
     // runtime signature check
     detail::signal_type<F>::check(gobj_type_(), signal);
@@ -379,14 +379,14 @@ private:
 
 public:
   template<typename F, typename Functor>
-  gulong connect(const std::string &signal, Functor &&f)
+  gulong connect(const gi::cstring_v signal, Functor &&f)
   {
     return connect_data<F, Functor>(
         signal, std::forward<Functor>(f), (GConnectFlags)0);
   }
 
   template<typename F, typename Functor>
-  gulong connect_after(const std::string &signal, Functor &&f)
+  gulong connect_after(const gi::cstring_v signal, Functor &&f)
   {
     return connect_data<F, Functor>(
         signal, std::forward<Functor>(f), G_CONNECT_AFTER);
@@ -398,7 +398,7 @@ public:
   // connect using a plain C signature without check/transform (wrap/unwrap)
   template<typename F, typename Functor>
   gulong connect_unchecked(
-      const std::string &signal, Functor &&f, GConnectFlags flags = {})
+      const gi::cstring_v signal, Functor &&f, GConnectFlags flags = {})
   {
     auto w = new detail::callback_wrapper<F>(std::forward<Functor>(f));
     // mind gcc's -Wcast-function-type
@@ -410,7 +410,7 @@ public:
   void disconnect(gulong id) { g_signal_handler_disconnect(gobj_(), id); }
 
   template<typename R, typename... Args>
-  R emit(const std::string &signal, Args &&...args)
+  R emit(const gi::cstring_v signal, Args &&...args)
   {
     guint id;
     GQuark detail;
@@ -445,7 +445,7 @@ public:
     g_signal_stop_emission(gobj_(), id, detail);
   }
 
-  void stop_emission_by_name(const std::string &signal)
+  void stop_emission_by_name(const gi::cstring_v signal)
   {
     g_signal_stop_emission_by_name(gobj_(), signal.c_str());
   }
@@ -477,13 +477,13 @@ class signal_proxy<R(Instance, Args...), Base>
 protected:
   typedef R(CppSig)(Instance, Args...);
   Base object_;
-  std::string name_;
+  gi::cstring name_;
 
 public:
   typedef CppSig function_type;
   typedef detail::connectable<function_type> slot_type;
 
-  signal_proxy(Base owner, const std::string &name)
+  signal_proxy(Base owner, const gi::cstring_v name)
       : object_(owner), name_(name)
   {}
 
@@ -526,7 +526,7 @@ protected:
 public:
   property_proxy(Base owner, ParamSpec pspec) : object_(owner), pspec_(pspec) {}
 
-  property_proxy(Base owner, const std::string &name)
+  property_proxy(Base owner, const gi::cstring_v name)
       : property_proxy(owner, owner.find_property(name, true))
   {}
 
@@ -548,7 +548,7 @@ public:
   signal_proxy<void(Base, ParamSpec)> signal_notify() const
   {
     return signal_proxy<void(Base, ParamSpec)>(
-        object_, std::string("notify::") + pspec_.name_());
+        object_, gi::cstring_v("notify::") + pspec_.name_());
   }
 };
 

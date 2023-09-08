@@ -66,10 +66,7 @@ public:
   const gint &code_() const { return gobj_()->code; }
 
   // use with care; dangling reference caution applies here
-  std::string message_() const
-  {
-    return gi::wrap(gobj_()->message, gi::transfer_none, gi::direction_out);
-  }
+  gi::cstring_v message_() const { return gobj_()->message; }
 
   // gboolean g_error_matches (const GError* error, GQuark domain, gint code);
   inline bool matches(GQuark domain, gint code) const
