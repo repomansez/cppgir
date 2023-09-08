@@ -24,6 +24,9 @@ public:
   // btw, using Person in this signature would not be the way to go,
   // should stick to a plain wrapped type
   gi::signal<void(GObject_::Object, int)> signal_trigger;
+  // std::string also works here,
+  // but that would cost an extra allocation during invocation
+  gi::signal<void(GObject_::Object, gi::cstring_v)> signal_example;
 
 public:
   Person()
@@ -34,7 +37,7 @@ public:
         prop_age_(this, "age", "age", "age", 0, 100, 10),
         prop_firstname_(this, "firstname", "firstname", "firstname", ""),
         prop_lastname_(this, "lastname", "lastname", "lastname", ""),
-        signal_trigger(this, "trigger")
+        signal_trigger(this, "trigger"), signal_example(this, "example")
   {}
 
   // the public counterpart providing the same interface

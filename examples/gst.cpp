@@ -184,7 +184,7 @@ public:
         break;
       case Gst::MessageType::ERROR_: {
         GLib::Error err;
-        std::string debug;
+        gi::cstring debug;
         msg.parse_error(&err, &debug);
         say("Got error from " + src.get_path_string());
         if (debug.size())

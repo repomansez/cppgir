@@ -2,6 +2,7 @@
 #define GI_WRAP_HPP
 
 #include "base.hpp"
+#include "string.hpp"
 
 #if GI_OPTIONAL
 #if __cplusplus >= 201703L
@@ -170,6 +171,7 @@ wrap_to(
   return TargetType::template _wrap<TargetType>(v, s, t);
 }
 
+#if 0
 // string conversion
 inline std::string
 wrap(const char *v, const transfer_none_t &,
@@ -194,6 +196,26 @@ wrap(const char *v, const transfer_full_t &,
   }
   return s;
 }
+#else
+// string conversion
+inline gi::cstring_v
+wrap(const char *v, const transfer_none_t &,
+    const direction_t & = direction_dummy)
+{
+  return cstring_v(v);
+}
+
+// actually should not accept const input (as it makes no sense for full
+// transfer) but let's go the runtime way and not mind that too much (code
+// generation will warn though)
+inline gi::cstring
+wrap(const char *v, const transfer_full_t &,
+    const direction_t & = direction_dummy)
+{
+  // as said, never mind const
+  return cstring{(char *)v, transfer_full};
+}
+#endif
 
 // return const here;
 // + wrapped function call is force-casted anyway
@@ -212,6 +234,14 @@ unwrap(const detail::optional_string &v, const transfer_none_t &,
   return v.empty() ? nullptr : v.c_str();
 }
 
+template<typename Transfer>
+inline const gchar *
+unwrap(const detail::cstr<Transfer> &v, const transfer_none_t &,
+    const direction_t & = direction_dummy)
+{
+  return v.c_str();
+}
+
 inline gchar *
 unwrap(const std::string &v, const transfer_full_t &,
     const direction_t & = direction_dummy)
@@ -224,6 +254,21 @@ unwrap(const detail::optional_string &v, const transfer_full_t &,
     const direction_t & = direction_dummy)
 {
   return v.empty() ? nullptr : g_strdup(v.c_str());
+}
+
+template<typename Transfer>
+inline gchar *
+unwrap(const gi::detail::cstr<Transfer> &v, const transfer_full_t &,
+    const direction_t & = direction_dummy)
+{
+  return g_strdup(v.c_str());
+}
+
+inline gchar *
+unwrap(gi::cstring &&v, const transfer_full_t &,
+    const direction_t & = direction_dummy)
+{
+  return v.release_();
 }
 
 #if GI_OPTIONAL_STRING

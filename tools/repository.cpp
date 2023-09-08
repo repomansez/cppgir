@@ -10,7 +10,7 @@ static std::set<std::string> basic_types{"gchar", "guchar", "gshort", "gushort",
     "gint", "guint", "glong", "gulong", "gssize", "gsize", "gintptr",
     "guintptr", "gpointer", "gconstpointer", "gboolean", "gint8", "gint16",
     "guint8", "guint16", "gint32", "guint32", "gint64", "guint64", "gfloat",
-    "gdouble", "GType", "utf8", "filename", "std::string", "gunichar"};
+    "gdouble", "GType", "utf8", "filename", "gi::cstring", "gunichar"};
 
 class RepositoryPriv : public Repository
 {
@@ -31,10 +31,10 @@ public:
 
       flags |= TYPE_BASIC;
       if (girname == "utf8" || girname == "filename" ||
-          girname == "std::string") {
+          girname == "gi::cstring") {
         flags |= TYPE_CLASS;
         ctype = "char*";
-        cpptype = "std::string";
+        cpptype = "gi::cstring";
       } else {
         flags |= TYPE_VALUE;
         if (girname == "gboolean")

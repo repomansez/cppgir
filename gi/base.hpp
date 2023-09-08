@@ -353,11 +353,13 @@ struct cpptype<T, transfer_full_t,
   typedef T type;
 };
 
+#if 0
 template<>
 struct cpptype<char *, transfer_full_t>
 {
   using type = std::string;
 };
+#endif
 
 // handle none transfer case
 template<typename T>

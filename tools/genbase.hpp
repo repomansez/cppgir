@@ -55,6 +55,10 @@ public:
     {
       if ((flags & TYPE_BOXED) && transfer != TRANSFER_FULL)
         return cpptype + GI_SUFFIX_REF;
+      // string case
+      if ((flags & TYPE_CLASS) && (flags & TYPE_BASIC) &&
+          transfer != TRANSFER_FULL)
+        return cpptype + "_v";
       return cpptype;
     }
   };

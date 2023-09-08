@@ -418,23 +418,25 @@ public:
         // declaration
         callexp = "nullptr";
       } else {
-        // preserve const signature and always so for string
+        // preserve const signature
         // at least, if it makes sense; full transfer on const does not
         // (as we may have to move from it)
-        bool is_string = (flags & TYPE_BASIC);
-        if ((is_const(ctype) && transfer == TRANSFER_NOTHING) || is_string) {
-          cpp_decl = fmt::format("const {} & {}", cpptype, pname);
+        if ((is_const(ctype) && transfer == TRANSFER_NOTHING)) {
+          if (flags & TYPE_OBJECT) {
+            // side-step ref/unref, in as much as such matters
+            cpp_decl = fmt::format("const {} & {}", cpptype, pname);
+          } else {
+            cpp_decl = fmt::format("const {} {}", cpptype, pname);
+          }
         } else {
           cpp_decl = fmt::format("{} {}", cpptype, pname);
         }
         auto wpname = pname;
-        // may need to move from a boxed wrapper
-        if ((flags & TYPE_BOXED) && pinfo.transfer == TRANSFER_FULL)
+        // may need to move from a boxed wrapper or string
+        bool is_string = (flags & TYPE_BASIC);
+        if ((is_string || (flags & TYPE_BOXED)) &&
+            pinfo.transfer == TRANSFER_FULL)
           wpname = fmt::format("{}({})", MOVE, pname);
-        // cast/tag for special unwrap of optional string (empty to nullptr)
-        if (is_string && pinfo.nullable)
-          wpname = fmt::format(
-              "static_cast<const gi::detail::optional_string &>({})", pname);
         callexp =
             fmt::format(GI_NS_SCOPED + "unwrap ({}, {}, gi::direction_in)",
                 wpname, get_transfer_parameter(transfer));
@@ -591,11 +593,6 @@ public:
       return info.cppreftype(TRANSFER_FULL);
     } else {
       auto ret = info.cppreftype(pinfo.transfer);
-      // nullable string -> optional
-      if ((info.flags & TYPE_CLASS) && (info.flags & TYPE_BASIC) &&
-          pinfo.nullable && ctx.options.optional && func.lib_symbol) {
-        return fmt::format("gi::optional<{}>", ret);
-      }
       return ret;
     }
   }

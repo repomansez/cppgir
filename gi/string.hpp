@@ -787,6 +787,46 @@ using detail::cstring_v;
 static_assert(sizeof(cstring) == sizeof(char *), "");
 static_assert(sizeof(cstring_v) == sizeof(char *), "");
 
+namespace traits
+{
+template<>
+struct ctype<const gi::cstring, void>
+{
+  typedef const char *type;
+};
+
+template<>
+struct ctype<gi::cstring, void>
+{
+  typedef char *type;
+};
+
+template<>
+struct ctype<const gi::cstring_v, void>
+{
+  typedef const char *type;
+};
+
+template<>
+struct ctype<gi::cstring_v, void>
+{
+  typedef char *type;
+};
+
+template<>
+struct cpptype<char *, transfer_full_t>
+{
+  using type = gi::cstring;
+};
+
+template<>
+struct cpptype<char *, transfer_none_t>
+{
+  using type = gi::cstring_v;
+};
+
+} // namespace traits
+
 } // namespace gi
 
 // specialize std::hash for suitable use
