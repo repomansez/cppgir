@@ -17,8 +17,8 @@ public:
   using super::add;
 
   // Syntax sugar add with multiple arguments to reflect a non-introspectable gst_bin_add_many
-  template <typename Arg0, typename ...Args>
-  GI_INLINE_DECL void add(Arg0 arg0, Args ...args) GI_NOEXCEPT_DECL(true) {
+  template <typename ...Args>
+  GI_INLINE_DECL void add(Gst::Element arg0, Args ...args) GI_NOEXCEPT_DECL(true) {
     super::add(gi::object_cast<Gst::Element>(arg0));
     // We don't need extra code to stop the recursion because of `using
     // super::add` above. When the number of arguments reaches 1, the base class
