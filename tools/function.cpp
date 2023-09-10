@@ -872,9 +872,16 @@ public:
     // array annotation or out parameter is frequently missing
     auto argdepth = std::count(pinfo.ptype.begin(), pinfo.ptype.end(), GI_PTR);
     auto rpdepth = get_pointer_depth(pinfo.tinfo.ctype);
-    if ((kind != EL_SIGNAL) && (argdepth != rpdepth))
+    if ((kind != EL_SIGNAL) && (argdepth != rpdepth)) {
+      // this might happen for an input array of C-boxed structs
+      // (rather than the expected array of pointers to something-boxed)
+      if ((pinfo.tinfo.flags & TYPE_CONTAINER) &&
+          (pinfo.tinfo.first.flags & TYPE_BOXED))
+        throw skip(fmt::format("{} {} boxed array not supported (depth {})",
+            pinfo.name, pinfo.direction, rpdepth));
       throw skip(fmt::format("inconsistent {} {} pointer depth ({} vs {})",
-          pinfo.direction, pinfo.name, rpdepth, argdepth));
+          pinfo.name, pinfo.direction, rpdepth, argdepth));
+    }
 
     // perhaps this param is part of another's one (e.g. callback)
     // processing various checks to bail out early
