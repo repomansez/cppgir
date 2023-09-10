@@ -658,7 +658,7 @@ public:
   template<member_type m>
   static typename traits::ctype<R>::type wrapper(
       typename traits::ctype<typename C::instance_type>::type p,
-      typename traits::ctype<Args>::type... args)
+      typename cb_arg_handler<Args>::c_type... args)
   {
     ObjectClass *oc = ObjectClass::instance((GObject *)p);
     C *c = dynamic_cast<C *>(oc);

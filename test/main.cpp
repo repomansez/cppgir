@@ -337,6 +337,17 @@ test_trait()
 
   static_assert(std::is_copy_constructible<CBoxedExampleRef>::value, "");
   static_assert(std::is_copy_assignable<CBoxedExampleRef>::value, "");
+
+  // internal
+  static_assert(detail::_traits::is_basic_argument<int>::value, "");
+  static_assert(!detail::_traits::is_basic_argument<int &>::value, "");
+  static_assert(!detail::_traits::is_basic_argument<std::string>::value, "");
+  static_assert(
+      detail::_traits::is_basic_argument<char *const *const>::value, "");
+
+  static_assert(
+      detail::_traits::is_const_lvalue<const std::string &>::value, "");
+  static_assert(!detail::_traits::is_const_lvalue<GBoxedExample &>::value, "");
 }
 
 // test helper
@@ -1376,29 +1387,55 @@ test_callback()
   assert(calls == 1);
   x.take_data(std::make_shared<int>(0));
 
-  auto m = [&](int a, CBoxedExample /*b*/) {
+  auto m = [&](int a, CBoxedExample /*b*/, int &x, int *y) {
+    x = 1;
+    *y = 2;
     ++calls;
     return a;
   };
-  detail::transform_callback_wrapper<void(int, CBoxedExample)>::with_transfer<
-      false, transfer_full_t, transfer_full_t, transfer_full_t>
+  detail::transform_callback_wrapper<void(
+      int, CBoxedExample, int &, int *)>::with_transfer<false, transfer_full_t,
+      transfer_full_t, transfer_full_t, transfer_none_t, transfer_none_t>
       y{m};
-  y.wrapper(1, gi_cpp_cbexample_new(), &y);
+  int p = 0, q = 0;
+  y.wrapper(1, gi_cpp_cbexample_new(), &p, &q, &y);
   assert(calls == 2);
+  assert(p == 1);
+  assert(q == 2);
 
   auto w = wrap(gi_cpp_example_new(), transfer_full, direction_out);
-  auto n = [&](GBoxedExample /*b*/) {
+  auto w2 = wrap(gi_cpp_example_new(), transfer_full, direction_out);
+  char str[] = "blah";
+  auto n = [&](GBoxedExample /*b*/, Derived &ob, CppEnum *e, gi::cstring_v &s,
+               gpointer &vb, GLib::Error * /*error*/) {
     ++calls;
+    if (e)
+      *e = CppEnum::VALUE_1;
+    ob = w2;
+    s = str;
+    vb = str;
     return w;
   };
-  detail::transform_callback_wrapper<Derived(
-      GBoxedExample)>::with_transfer<false, transfer_full_t, transfer_full_t>
-      z{n};
-  auto r = z.wrapper(gi_cpp_gbexample_new(), &z);
+  detail::transform_callback_wrapper<Derived(GBoxedExample, Derived &,
+      CppEnum *, gi::cstring_v &, gpointer &, GLib::Error *)>::
+      with_transfer<false, transfer_full_t, transfer_full_t, transfer_full_t,
+          transfer_none_t, transfer_none_t, transfer_none_t, transfer_full_t>
+          z{n};
+  CDerived *ob{};
+  CEnum e{};
+  char *s{};
+  gpointer vb{};
+  auto r = z.wrapper(gi_cpp_gbexample_new(), &ob, &e, &s, &vb, nullptr, &z);
   assert(calls == 3);
   assert(r == w.gobj_());
   assert(refcount(r) == 2);
   g_object_unref(r);
+  assert(e == CEnum::ENUM_VALUE_1);
+  assert(s == str);
+  assert(vb == s);
+  assert(ob == w2.gobj_());
+  assert(refcount(ob) == 2);
+  g_object_unref(ob);
 
   { // compilation checks
     const CppCallback cppcb(l);

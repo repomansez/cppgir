@@ -2,6 +2,7 @@
 #define GI_CALLBACK_HPP
 
 #include "base.hpp"
+#include "wrap.hpp"
 
 #include <functional>
 
@@ -17,9 +18,18 @@ exception_desc(const std::exception &e)
 }
 
 // handles all calls C -> C++ (callbacks, virtual method calls)
-// restrictions though on types supported (e.g. no containers, no output params)
+// restrictions though on types supported (enforced by code generation)
 template<typename T, typename RetTransfer, typename... Transfer>
 struct transform_caller;
+
+// helper used below that provides pre-call and post-call steps
+// to handle each argument's conversion to and from C++
+// because of supported restrictions, there is one-to-one mapping between
+// C and C++ arguments and C++ argument type that allows to deduce context
+// (in particular, no callbacks or sized array)
+// as such, proper steps can be obtained by specialization on Cpp argument type
+template<typename CppArg, typename Enable = void>
+struct cb_arg_handler;
 
 template<typename R, typename... Args, typename RetTransfer,
     typename... Transfers>
@@ -34,32 +44,44 @@ private:
     return func(std::forward<Args>(args)..., d);
   }
 
-  template<typename T,
+  // helper that provides context for pack expansion below
+  static void dummy_call(...){};
+
+  // non-void return
+  template<typename T, std::size_t... Index,
       typename std::enable_if<!std::is_void<T>::value>::type * = nullptr>
   static typename traits::ctype<T>::type _wrapper(
-      typename traits::ctype<Args>::type... args, caller_type func, void *d)
+      typename cb_arg_handler<Args>::c_type... args, caller_type func, void *d,
+      std::index_sequence<Index...>)
   {
-    return unwrap(do_call(wrap(args, Transfers(), direction_in)..., func, d),
-        RetTransfer(), direction_out);
+    std::tuple<cb_arg_handler<Args>...> handlers;
+    auto ret =
+        do_call(std::get<Index>(handlers).arg(args, Transfers())..., func, d);
+    dummy_call((std::get<Index>(handlers).post(args, Transfers()), 0)...);
+    return unwrap(std::move(ret), RetTransfer(), direction_out);
   }
 
-  template<typename T,
+  // void return
+  template<typename T, std::size_t... Index,
       typename std::enable_if<std::is_void<T>::value>::type * = nullptr>
-  static T _wrapper(
-      typename traits::ctype<Args>::type... args, caller_type func, void *d)
+  static T _wrapper(typename cb_arg_handler<Args>::c_type... args,
+      caller_type func, void *d, std::index_sequence<Index...>)
   {
-    return do_call(wrap(args, Transfers(), direction_in)..., func, d);
+    std::tuple<cb_arg_handler<Args>...> handlers;
+    do_call(std::get<Index>(handlers).arg(args, Transfers())..., func, d);
+    dummy_call((std::get<Index>(handlers).post(args, Transfers()), 0)...);
   }
 
 public:
   static typename traits::ctype<R>::type wrapper(
-      typename traits::ctype<Args>::type... args, caller_type func, void *d)
+      typename cb_arg_handler<Args>::c_type... args, caller_type func, void *d)
   {
     // exceptions should not escape into plain C
 #if GI_CONFIG_EXCEPTIONS
     try {
 #endif
-      return self_type::template _wrapper<R>(args..., func, d);
+      return self_type::template _wrapper<R>(
+          args..., func, d, std::make_index_sequence<sizeof...(Args)>());
 #if GI_CONFIG_EXCEPTIONS
     } catch (const std::exception &exc) {
       // simply report the hard and simple way
@@ -71,6 +93,146 @@ public:
     }
     return typename traits::ctype<R>::type();
 #endif
+  }
+};
+
+// minor helper traits used below
+namespace _traits
+{
+template<typename T>
+struct remove_all_pointers
+{
+  using type = T;
+};
+
+template<typename T>
+struct remove_all_pointers<T *>
+{
+  using type = typename remove_all_pointers<T>::type;
+};
+
+template<typename T>
+struct remove_all_pointers<T *const>
+{
+  using type = typename remove_all_pointers<T>::type;
+};
+
+template<typename T>
+using is_basic_or_void = typename std::conditional<traits::is_basic<T>::value ||
+                                                       std::is_void<T>::value,
+    std::true_type, std::false_type>::type;
+
+template<typename T>
+using is_basic_argument = typename std::conditional<
+    is_basic_or_void<typename std::remove_cv<
+        typename remove_all_pointers<T>::type>::type>::value,
+    std::true_type, std::false_type>::type;
+
+template<typename T>
+using is_const_lvalue = typename std::conditional<
+    std::is_lvalue_reference<T>::value &&
+        std::is_const<typename std::remove_reference<T>::type>::value,
+    std::true_type, std::false_type>::type;
+
+} // namespace _traits
+
+// generic fallback case; assume input parameter
+// (also covers boxed callerallocates, which pretty much is/becomes input)
+template<typename CppArg, typename Enable>
+struct cb_arg_handler
+{
+  using c_type = typename traits::ctype<CppArg>::type;
+
+  template<typename Transfer>
+  typename std::decay<CppArg>::type arg(c_type arg, const Transfer &t) noexcept
+  {
+    // wrap to normalized destination target (no const &)
+    // the destination type here is really only relevant for collection cases
+    // (since that depends on the contained element)
+    // otherwise all the info is pretty much in c_type type
+    return wrap_to<typename std::decay<CppArg>::type>(arg, t, direction_in);
+  }
+  void post(...){};
+};
+
+// passthrough on (pointers to) basic values;
+// handles input/output of basic values, as well as arrays of such
+template<typename CppArg>
+struct cb_arg_handler<CppArg,
+    typename std::enable_if<_traits::is_basic_argument<CppArg>::value>::type>
+{
+  using c_type = CppArg;
+
+  template<typename CType, typename Transfer>
+  CType arg(CType arg, const Transfer &) noexcept
+  {
+    return arg;
+  }
+  void post(...){};
+};
+
+// handle "complex" (in)out argument
+// (though also handles e.g. int& case, which might be optimized, but anyways)
+// these are recognized/assumed to be a pointer or reference to non-basic type
+template<typename CppArg>
+struct cb_arg_handler<CppArg,
+    typename std::enable_if<
+        !_traits::is_basic_argument<CppArg>::value &&
+        (std::is_pointer<CppArg>::value ||
+            (std::is_lvalue_reference<CppArg>::value &&
+                !_traits::is_const_lvalue<CppArg>::value))>::type>
+{
+  using BaseCppType =
+      typename std::decay<typename std::remove_pointer<CppArg>::type>::type;
+  // no more pointer expected here
+  // (other than for void* cases, which do not introspect well, but anyways)
+  static_assert(!std::is_pointer<BaseCppType>::value ||
+                    std::is_same<BaseCppType, gpointer>::value ||
+                    std::is_same<BaseCppType, gconstpointer>::value,
+      "");
+  using c_type = typename traits::ctype<BaseCppType>::type *;
+
+  // intermediate helper storage
+  BaseCppType var_{};
+
+  // pointer case
+  CppArg rv(std::true_type) { return &var_; }
+  // ref case
+  CppArg rv(std::false_type) { return var_; }
+
+  // handle const variations (e.g. const char**)
+  template<typename T, typename X>
+  static void assign(T *&t, X val)
+  {
+    t = const_cast<T *>(val);
+  }
+
+  template<typename T, typename X>
+  static void assign(T &t, X val)
+  {
+    t = val;
+  }
+
+  template<typename Transfer>
+  CppArg arg(c_type arg, const Transfer &t)
+  {
+    // TODO unsafe if not inout ??
+    bool inout = false;
+    // a plain type has no special needs
+    // so we can always take any bogus value as-is
+    // (which is then less sensitive to incorrect annotation)
+    if (arg && (inout || traits::is_plain<BaseCppType>::value))
+      var_ = wrap_to<BaseCppType>(*arg, t, direction_out);
+    return rv(std::is_pointer<CppArg>());
+  }
+
+  // overall function call happens following arg call above
+  // post invoked after function call
+  template<typename Transfer>
+  void post(c_type arg, const Transfer &t)
+  {
+    if (arg)
+      assign(*arg, unwrap(std::move(var_), t, direction_out));
   }
 };
 
@@ -233,7 +395,7 @@ struct transform_callback_wrapper<R(Args...)>
 
   public:
     static typename traits::ctype<R>::type wrapper(
-        typename traits::ctype<Args>::type... args, gpointer user_data)
+        typename cb_arg_handler<Args>::c_type... args, gpointer user_data)
     {
       auto t = reinterpret_cast<self_type *>(user_data);
       std::unique_ptr<self_type> wt(AUTODESTROY ? t : nullptr);
