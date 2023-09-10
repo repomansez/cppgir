@@ -74,9 +74,9 @@ struct FunctionDefinition
   // (similarly indexed/sorted)
   std::map<int, std::string> cpp_decl;
   // callee; transfer of parameters (original attribute)
-  // (first one is for return; always present)
+  // (lowest one is for return; always present)
   // (except if fallback virtual method)
-  std::vector<std::string> transfers;
+  std::map<int, std::string> transfers;
   // function (expression) to call
   std::string c_callee;
   // format with single placeholder for call (constructed based on all above)

@@ -397,6 +397,7 @@ public:
     auto &ctype = pinfo.ptype;
     auto &transfer = pinfo.transfer;
     auto &tinfo = pinfo.tinfo;
+    const bool callee = kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD;
 
     typedef std::vector<std::pair<int, std::string>> callexp_t;
     callexp_t callexps;
@@ -470,6 +471,8 @@ public:
         // so stick to simple interface below in that case
         // (which also works in case of bogus in/out mixup)
         if (!basicvalue) {
+          if (callee)
+            throw skip(kind + " in span array not supported");
           callexps.emplace_back(len, fmt::format("{}._size()", pname));
           coltype = "gi::DSpan";
         } else {
@@ -484,7 +487,11 @@ public:
         }
       }
       if (coltype.size() && coleltype.size()) {
-        auto cpp_list = fmt::format("gi::CollectionParameter<{}, {}, {}>",
+        // for a regular function, enable auto-list creation/conversion
+        // which then manages ownership as a temporary during call expression
+        // but no such otherwise (neither output neither for callee input)
+        auto suffix = callee ? "" : "Parameter";
+        auto cpp_list = fmt::format("gi::Collection{}<{}, {}, {}>", suffix,
             coltype, coleltype, get_transfer_parameter(pinfo.transfer, true));
         cpp_decl = fmt::format("{} {}", cpp_list, pname);
         // move needed in case of full transfer with single ownership
@@ -737,6 +744,7 @@ public:
     int flags = tinfo.flags;
     auto &transfer = pinfo.transfer;
     bool inout = pinfo.direction == DIR_INOUT;
+    const bool callee = kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD;
 
     verify_const_transfer(
         tinfo, transfer, pinfo.direction, kind != EL_CALLBACK);
@@ -745,6 +753,8 @@ public:
 
     // zero-terminated handled below
     if ((flags & TYPE_ARRAY) && !tinfo.zeroterminated) {
+      if (callee)
+        throw skip(kind + " out array not supported");
       process_param_out_array(param_no, pinfo, options, def);
       return false;
     }
@@ -753,7 +763,6 @@ public:
       // FIXME ?? what about array return with size param
       // (e.g. gst_adapter_map)
       // ?? annotation is not correctly generated btw
-      def.transfers.push_back(pinfo.transfer);
       if (tinfo.cpptype == CPP_VOID) {
         def.ret_format = "{}";
       } else {
@@ -791,6 +800,16 @@ public:
     }
 
     if ((flags & TYPE_BOXED) && pinfo.callerallocates) {
+      if (callee) {
+        // parameter can actually be considered an input (pointer/wrapper)
+        // (with transfer none, as caller has ownership)
+        def.cpp_decl.erase(param_no);
+        auto tpinfo = pinfo;
+        tpinfo.direction = DIR_IN;
+        def.transfers[param_no] = tpinfo.transfer = TRANSFER_NOTHING;
+        return process_param_in_data(
+            param_no, tpinfo, options, def, defaultable);
+      }
       // special case; use provided output plain struct directly
       // mimic typical call sequence; declare local struct and pass that
       auto cvar = pname + "_c";
@@ -930,6 +949,9 @@ public:
       return false;
     }
     // on with it now
+    // standard transfer, can be overridden
+    if (!pinfo.instance)
+      def.transfers[param_no] = pinfo.transfer;
     if (pinfo.direction != DIR_IN) {
       // (in)out or return
       defaultable =
@@ -949,11 +971,8 @@ public:
           found_user_data = param_no;
           // user_data not included in signature (nor transfer)
           def.cpp_decl.erase(param_no);
-        } else {
-          def.transfers.push_back(pinfo.transfer);
+          def.transfers.erase(param_no);
         }
-      } else if (!pinfo.instance && kind == EL_VIRTUAL_METHOD) {
-        def.transfers.push_back(pinfo.transfer);
       }
     }
 
@@ -1119,11 +1138,11 @@ public:
         oss_impl << indent << returns << std::endl;
       oss_impl << "}" << std::endl;
     } else { // callback
-      // NOTE no container support at present
+      // NOTE limited container support at present
       // argument transfers; return type to start with
       std::vector<std::string> transfers;
       for (auto &&t : def.transfers)
-        transfers.emplace_back(get_transfer_parameter(t, true));
+        transfers.emplace_back(get_transfer_parameter(t.second, true));
       oss_decl << fmt::format("typedef {}callback<{}({}), {}> {}",
                       GI_NS_DETAIL_SCOPED, cpp_ret,
                       boost::algorithm::join(cpp_decl, ", "),
@@ -1187,8 +1206,6 @@ public:
               pinfo.transfer != TRANSFER_FULL &&
               !(flags & (TYPE_OBJECT | TYPE_BOXED)))
             throw skip("invalid callback return transfer " + pinfo.transfer);
-          if (callee && (flags & TYPE_CONTAINER))
-            throw skip("container return not supported");
           // NOTE constructor return transfer is often marked none =
           // floating (so that needs a ref_sink)
         } else {
@@ -1202,12 +1219,20 @@ public:
             // FIXME not supported
             // could be done, but these cases are moderately rare
             // and not all that important
+            if (pinfo.direction == DIR_INOUT)
+              throw skip(
+                  kind + ' ' + pinfo.direction + " parameter not supported");
+            if (flags & TYPE_CALLBACK)
+              throw skip(kind + " callback parameter not supported");
+          }
+          if (kind == EL_SIGNAL) {
+            // a signal is handled much like a callback,
+            // but e.g. an out int parameter may have pointer value type
+            // and that does not validate well against int & parameter
             if (pinfo.direction != DIR_IN)
               throw skip(kind + " out parameter not supported");
             if (flags & TYPE_CONTAINER)
               throw skip(kind + " container parameter not supported");
-            if (flags & TYPE_CALLBACK)
-              throw skip(kind + " callback parameter not supported");
           }
           // trigger additional applicable overload generation
           if (!function_type) {
@@ -1275,17 +1300,15 @@ public:
 
     // could affect declaration signature
     if (func.throws) {
-      // FIXME ?? though not many instances so far
-      if (callee)
-        errors.push_back("callee GError not supported");
       // fixed signature
       sig_ctype.c_decl.push_back("GError ** error");
       sig_ptype.c_decl.push_back("GError ** error");
       // stay in sync with parameters, even if empty
       annotations.c_decl.push_back({});
-      do_except = {
-          ctx.options.expected ? opt_except::EXPECTED : opt_except::THROW,
-          opt_except::GERROR};
+      do_except = {opt_except::GERROR};
+      if (!callee)
+        do_except.insert(
+            ctx.options.expected ? opt_except::EXPECTED : opt_except::THROW);
     } else if (ctx.options.dl && func.lib_symbol) {
       do_except = {
           ctx.options.expected ? opt_except::EXPECTED : opt_except::THROW};
@@ -1480,7 +1503,23 @@ public:
 
       // reverse some results
       std::reverse(def.cpp_outputs.begin(), def.cpp_outputs.end());
-      std::reverse(def.transfers.begin(), def.transfers.end());
+
+      // add potentially missing transfers from length parameters
+      // that were not added previously
+      // FIXME reorganize data to avoid such
+      if (errors.empty() &&
+          (kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD)) {
+        for (auto &&p : paraminfo) {
+          auto index = p.first;
+          if (def.cpp_decl.count(index) && !def.transfers.count(index)) {
+            if (array_sizes.count(index)) {
+              def.transfers[p.first] = p.second.transfer;
+            } else {
+              handle_skip(skip("missing callback transfer info"));
+            }
+          }
+        }
+      }
 
       // enforce deduced function signature by cast
       for (auto &&p : def.c_call) {
@@ -1523,6 +1562,7 @@ public:
           // ambiguity
           try {
             process_param_out(INDEX_USER, err, options, def, false);
+            def.transfers[INDEX_USER] = err.transfer;
           } catch (const skip &ex) {
             handle_skip(ex);
           }

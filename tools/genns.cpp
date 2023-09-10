@@ -817,7 +817,7 @@ constexpr static TypeInitData factory()
         transferargs = "std::nullptr_t";
       } else {
         for (auto &&t : def.transfers)
-          transfers.emplace_back(get_transfer_parameter(t, true));
+          transfers.emplace_back(get_transfer_parameter(t.second, true));
         transferargs = boost::algorithm::join(transfers, ", ");
       }
       // add a hard cast to deal with const differences (e.g. string vs
