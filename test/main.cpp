@@ -615,22 +615,22 @@ using CollectionHolderProxy =
     CollectionHolder<ListType, typename traits::ctype<T>::type, Transfer>;
 
 std::string
-get_value(std::string &x)
+get_value(const std::string &x)
 {
   return x;
 }
 
 std::string
-get_value(gi::cstring &x)
+get_value(const gi::cstring &x)
 {
   return x;
 }
 
 template<typename T>
 auto
-get_value(T &x) -> decltype(unwrap(x, transfer_none, direction_in))
+get_value(const T &x) -> decltype(unwrap(x, transfer_none, direction_in))
 {
-  return unwrap(x, transfer_none, direction_in);
+  return unwrap(const_cast<T &>(x), transfer_none, direction_in);
 }
 
 template<template<typename, typename, typename> class CT = CollectionProxy,
@@ -654,12 +654,46 @@ check_collection(std::vector<CppType> &&v, const Transfer &t, LVRHandler h)
     auto current = get_values();
     assert(current == baseline);
   };
+  auto check_list_it = [&baseline](auto &list) {
+    decltype(baseline) current;
+    int cnt = 0;
+    for (auto &e : list) {
+      // e should be const & iff Transfer none
+      using el_type = typename std::remove_reference<decltype(e)>::type;
+      static_assert(std::is_const<el_type>::value ==
+                        std::is_same<Transfer, transfer_none_t>::value,
+          "");
+      assert(e);
+      ++cnt;
+      current.push_back(get_value(e));
+    }
+    assert(cnt == int(baseline.size()));
+    assert(current == baseline);
+    cnt = 0;
+    current.clear();
+    const auto &clist = list;
+    for (auto &e : clist) {
+      // e should always be const & here
+      using el_type = typename std::remove_reference<decltype(e)>::type;
+      static_assert(std::is_const<el_type>::value, "");
+      assert(e);
+      ++cnt;
+      current.push_back(get_value(e));
+    }
+    assert(cnt == int(baseline.size()));
+    assert(current == baseline);
+    // assign from non-const to const
+    auto cb = clist.begin();
+    cb = list.begin();
+    assert(!cnt || *cb);
+  };
 
   // various trips through variations
   CT<::GList, CppType, Transfer> l{h.f(v)};
   static constexpr bool is_sub = std::is_same<decltype(l),
       CollectionHolderProxy<::GList, CppType, Transfer>>::value;
   static_assert(is_sub || (sizeof(l) == sizeof(::GList *)), "");
+  check_list_it(l);
   v = std::move(l);
   assert(!l);
   assert(v.size() == VS);
@@ -671,6 +705,7 @@ check_collection(std::vector<CppType> &&v, const Transfer &t, LVRHandler h)
   do_check();
   CT<::GSList, CppType, Transfer> sl{h.f(v)};
   static_assert(is_sub || (sizeof(l) == sizeof(::GSList *)), "");
+  check_list_it(sl);
   v = std::move(sl);
   assert(!sl);
   assert(v.size() == VS);
@@ -682,6 +717,7 @@ check_collection(std::vector<CppType> &&v, const Transfer &t, LVRHandler h)
   do_check();
   CT<::GPtrArray, CppType, Transfer> pa{h.f(v)};
   static_assert(is_sub || (sizeof(l) == sizeof(::GPtrArray *)), "");
+  check_list_it(pa);
   v = std::move(pa);
   assert(!pa);
   assert(v.size() == VS);
@@ -692,6 +728,7 @@ check_collection(std::vector<CppType> &&v, const Transfer &t, LVRHandler h)
   assert(v.size() == VS);
   do_check();
   CT<DSpan, CppType, Transfer> da{h.f(v)};
+  check_list_it(da);
   v = std::move(da);
   assert(!da);
   assert(v.size() == VS);
@@ -702,6 +739,7 @@ check_collection(std::vector<CppType> &&v, const Transfer &t, LVRHandler h)
   assert(v.size() == VS);
   do_check();
   CT<ZTSpan, CppType, Transfer> za{h.f(v)};
+  check_list_it(za);
   v = std::move(za);
   assert(!za);
   za = h.f(v);
@@ -757,12 +795,36 @@ check_collection(std::map<CppKey, CppType> &&v, const Transfer &t, LVRHandler h)
     auto current = get_values(c);
     assert(current == baseline);
   };
+  auto check_map_it = [&baseline](auto &list) {
+    decltype(baseline) current;
+    int cnt = 0;
+    for (auto &e : list) {
+      assert(e.first);
+      assert(e.second);
+      ++cnt;
+      current[get_value(e.first)] = get_value(e.second);
+    }
+    assert(cnt == int(baseline.size()));
+    assert(current == baseline);
+    cnt = 0;
+    current.clear();
+    const auto &clist = list;
+    for (auto &e : clist) {
+      assert(e.first);
+      assert(e.second);
+      ++cnt;
+      current[get_value(e.first)] = get_value(e.second);
+    }
+    assert(cnt == int(baseline.size()));
+    assert(current == baseline);
+  };
 
   CT<::GHashTable, std::pair<CppKey, CppType>, Transfer> l{h.f(v)};
   static constexpr bool is_sub = std::is_same<decltype(l),
       CollectionHolderProxy<::GHashTable, std::pair<CppKey, CppType>,
           Transfer>>::value;
   static_assert(is_sub || (sizeof(l) == sizeof(::GHashTable *)), "");
+  check_map_it(l);
   v = std::move(l);
   assert(!l);
   assert(v.size() == VS);
@@ -1081,6 +1143,194 @@ test_collection()
       bv = std::move(ln);
       assert(bv.empty());
     }
+  }
+
+  { // transition to other transfer types
+    auto check_equal = [](auto &l1, auto &l2) {
+      assert(!l1.empty());
+      assert(!l2.empty());
+      assert(l1.front());
+      assert(l2.front());
+      auto it1 = l1.begin();
+      auto it2 = l2.begin();
+      for (; it1 != l1.end() && it2 != l2.end(); ++it1, ++it2) {
+        assert(*it1 == *it2);
+      }
+    };
+    CollectionProxy<::GList, GBoxedExample, transfer_full_t> lf;
+    lf.push_back(make_box());
+    lf.push_back(make_box());
+    assert(!lf.empty());
+    assert(++lf.begin() != lf.end());
+    assert(++(++lf.begin()) == lf.end());
+    // generic container creation
+    CollectionProxy<::GList, GBoxedExample, transfer_container_t> lc{lf};
+    check_equal(lf, lc);
+    // special case to none
+    CollectionProxy<::GList, GBoxedExample, transfer_none_t> ln{lf};
+    check_equal(lf, ln);
+    // also this way
+    lc = lf;
+    check_equal(lf, lc);
+    ln = lc;
+    check_equal(ln, lc);
+  }
+
+  auto uw = [](const auto &obj) {
+    return unwrap(obj, transfer_none, direction_in);
+  };
+  auto check_list = [&uw](auto &lf, auto factory) {
+    lf.push_back(factory());
+    assert(!lf.empty());
+    auto p = uw(lf.front());
+    lf.push_back(factory());
+    assert(uw(lf.front()) == p);
+    assert(std::next(lf.begin()) != lf.end());
+    assert(std::next(lf.begin(), 2) == lf.end());
+    lf.push_front(factory());
+    assert(uw(lf.front()) != p);
+    lf.pop_front();
+    assert(uw(lf.front()) == p);
+    lf.pop_back();
+    assert(uw(lf.front()) == p);
+    lf.pop_back();
+    assert(lf.empty());
+    lf.push_front(factory());
+    assert(!lf.empty());
+    lf.pop_front();
+    assert(lf.empty());
+    lf.push_front(factory());
+    assert(!lf.empty());
+    lf.clear();
+    assert(lf.empty());
+    auto it = lf.insert(lf.begin(), factory());
+    p = uw(lf.front());
+    assert(it == lf.begin());
+    it = lf.insert(lf.begin(), factory());
+    assert(it == lf.begin());
+    assert(uw(lf.front()) != p);
+    lf.insert(lf.end(), factory());
+    assert(uw(*std::next(lf.begin())) == p);
+    it = std::next(lf.begin());
+    while (it != lf.end())
+      it = lf.erase(it);
+    assert(std::next(lf.begin()) == lf.end());
+    it = lf.erase(lf.begin());
+    assert(it == lf.end());
+    assert(lf.empty());
+    lf.push_front(factory());
+    typename std::remove_reference<decltype(lf)>::type lfo;
+    lf.swap(lfo);
+    assert(lf.empty());
+    assert(!lfo.empty());
+    lfo.pop_front();
+    assert(lfo.empty());
+  };
+  auto check_array = [&uw](auto &l, auto factory) {
+    l.clear();
+    l.push_back(factory());
+    auto p = uw(l.front());
+    assert(p);
+    assert(l.data()[0] == l[0]);
+    assert(l.data()[0] == l.at(0));
+    assert(l.data()[0] == l.front());
+    assert(l.at(0));
+    l.resize(10);
+    assert(l.size() == 10);
+    assert(!l.back());
+    l.resize(1);
+    assert(l.size() == 1);
+    assert(l.back() == l.front());
+    assert(uw(l.back()) == p);
+  };
+  { // check common operations on lists
+    CollectionProxy<::GList, GBoxedExample, transfer_full_t> lf;
+    check_list(lf, make_box);
+    // special list part
+    lf.clear();
+    lf.push_back(make_box());
+    lf.push_back(make_box());
+    auto p = lf.front().gobj_();
+    lf.reverse();
+    assert(lf.front().gobj_() != p);
+    lf.reverse();
+    assert(lf.front().gobj_() == p);
+    // ptrarray
+    CollectionProxy<::GPtrArray, GBoxedExample, transfer_full_t> pa;
+    check_list(pa, make_box);
+    check_array(pa, make_box);
+    // dyn array
+    CollectionProxy<gi::DSpan, GBoxedExample, transfer_full_t> da;
+    check_list(da, make_box);
+    check_array(da, make_box);
+    // zt array
+    CollectionProxy<gi::ZTSpan, GBoxedExample, transfer_full_t> za;
+    check_list(za, make_box);
+    check_array(za, make_box);
+    // check ZT
+    za.clear();
+    za.push_back(make_box());
+    za.push_back(make_box());
+    assert(*za.end() == nullptr);
+    p = za.front().gobj_();
+    // auto d = za.data();
+    auto cap = za.capacity();
+    za.reserve(5 * cap);
+    assert(za.capacity() >= 5 * cap);
+    // NOTE new alloc might match old alloc
+    // assert(d != za.data());
+    assert(za.front().gobj_() == p);
+    // plain array
+    CollectionProxy<gi::DSpan, int, transfer_full_t> pda;
+    int gen = 1;
+    auto make_int = [&gen]() { return ++gen; };
+    check_list(pda, make_int);
+    check_array(pda, make_int);
+  }
+  { // map operations
+    Collection<::GHashTable, std::pair<char *, GBExample *>, transfer_full_t>
+        mf;
+    assert(mf.empty());
+    const char *KEY1 = "key1";
+    const char *KEY2 = "key2";
+    auto v1 = make_box();
+    auto v2 = make_box();
+    auto p1 = uw(v1);
+    auto p2 = uw(v2);
+    auto ret = mf.replace(KEY1, std::move(v1));
+    assert(ret);
+    assert(mf.size() == 1);
+    ret = mf.replace(KEY2, std::move(v2));
+    assert(ret);
+    assert(mf.size() == 2);
+    assert(std::next(std::next(mf.begin())) == mf.end());
+    assert(mf.find("blah") == mf.end());
+    assert(!mf.lookup("blah"));
+    auto it = mf.find(KEY1);
+    assert(it != mf.end());
+    assert(uw(it->second) == p1);
+    it = mf.find(KEY2);
+    assert(it != mf.end());
+    assert(uw(it->second) == p2);
+    // transfer to variant container
+    // generic to container
+    Collection<::GHashTable, std::pair<char *, GBExample *>,
+        transfer_container_t>
+        mc{mf};
+    assert(mc.size() == mf.size());
+    mc.clear();
+    assert(mc.empty());
+    mc = mf;
+    assert(mc.size() == mf.size());
+    assert(uw(mc.lookup(KEY2)) == p2);
+    // always down to none
+    Collection<::GHashTable, std::pair<char *, GBExample *>, transfer_none_t>
+        mn{mf};
+    assert(mn.size() == mf.size());
+    assert(uw(mn.lookup(KEY2)) == p2);
+    mn = mc;
+    assert(mn.size() == mf.size());
+    assert(uw(mn.lookup(KEY1)) == p1);
   }
 }
 

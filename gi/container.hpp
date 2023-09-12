@@ -127,6 +127,28 @@ struct is_initializer_list
 
 } // namespace trait
 
+// helper; combine some traits
+template<typename T, typename Transfer>
+using elcpptype = traits::cpptype<T, typename element_transfer<Transfer>::type>;
+
+// hard convert/cast of a pointer to a C type to its wrapper type
+// (which is expected of same size)
+template<typename Transfer, typename CType,
+    typename CppType = typename elcpptype<CType, Transfer>::type>
+CppType *
+wrap_cast(CType *c)
+{
+  static_assert(sizeof(*c) == sizeof(std::declval<CppType>()), "");
+  return reinterpret_cast<CppType *>(c);
+}
+
+// snippet to disable a method for transfer none case
+#define GI_DISABLE_METHOD_NONE \
+  template<typename Enable = void, \
+      typename Check = typename std::enable_if< \
+          std::is_void<Enable>::value && \
+          !std::is_same<Transfer, transfer_none_t>::value>::type>
+
 template<typename ListType, typename ElType, typename Transfer,
     typename Enable = void>
 class CollectionBase
@@ -212,6 +234,112 @@ protected:
     g_ptr_array_unref(this->data_);
     this->data_ = nullptr;
   }
+
+public:
+  using value_type = typename elcpptype<ElCType, Transfer>::type;
+
+protected:
+  value_type *_cast() const
+  {
+    return wrap_cast<Transfer>((ElCType *)(this->data_->pdata));
+  }
+
+  GI_DISABLE_METHOD_NONE
+  void _ensure_array() { _create(); }
+
+public:
+  // assume same layout of wrapper and wrappee
+  static_assert(sizeof(value_type) == sizeof(gpointer), "");
+  static_assert(sizeof(value_type[2]) == sizeof(gpointer[2]), "");
+
+  using iterator = value_type *;
+  using const_iterator = const value_type *;
+
+  const_iterator cbegin() const { return this->data_ ? _cast() : nullptr; }
+  const_iterator cend() const
+  {
+    return this->data_ ? begin() + this->data_->len : nullptr;
+  }
+
+  const_iterator begin() const { return cbegin(); }
+  const_iterator end() const { return cend(); }
+
+  GI_DISABLE_METHOD_NONE
+  iterator begin() { return this->data_ ? _cast() : nullptr; }
+  GI_DISABLE_METHOD_NONE iterator end()
+  {
+    return this->data_ ? begin() + this->data_->len : nullptr;
+  }
+
+  size_t size() const noexcept { return this->data_ ? this->data_->len : 0; }
+  bool empty() const noexcept { return size() == 0; }
+
+  GI_DISABLE_METHOD_NONE
+  void push_front(const value_type &v) { insert(begin(), v); }
+  GI_DISABLE_METHOD_NONE
+  void push_front(value_type &&v) { insert(begin(), std::move(v)); }
+
+  GI_DISABLE_METHOD_NONE
+  void pop_front() { erase(begin()); }
+
+  GI_DISABLE_METHOD_NONE
+  void push_back(const value_type &v) { insert(end(), v); }
+  GI_DISABLE_METHOD_NONE
+  void push_back(value_type &&v) { insert(end(), std::move(v)); }
+
+  GI_DISABLE_METHOD_NONE
+  void pop_back()
+  {
+    if (!empty())
+      erase(end() - 1);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  iterator erase(const_iterator pos) { return erase(pos, pos + 1); }
+
+  GI_DISABLE_METHOD_NONE
+  iterator erase(const_iterator first, const_iterator last)
+  {
+    if (this->data_ && first < last) {
+      auto index = first - begin();
+      auto cnt = last - first;
+      // erase from back to front to minimize (or even avoid) data moves
+      while (cnt) {
+        --cnt;
+        auto v = g_ptr_array_steal_index(this->data_, index + cnt);
+        _traits::destroy<ElCType>::func(ElCType(v));
+      }
+      return begin() + index;
+    }
+    return begin();
+  }
+
+  GI_DISABLE_METHOD_NONE
+  iterator insert(const_iterator pos, const value_type &v)
+  {
+    auto cv = unwrap(v, Transfer(), direction_in);
+    return _insert(pos, cv);
+  }
+  GI_DISABLE_METHOD_NONE
+  iterator insert(const_iterator pos, value_type &&v)
+  {
+    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    return _insert(pos, cv);
+  }
+
+  // erase to avoid memory free
+  GI_DISABLE_METHOD_NONE
+  void clear() { erase(begin(), end()); }
+
+protected:
+  iterator _insert(const_iterator pos, gpointer v)
+  {
+    // establish index before potential create
+    auto index = pos - begin();
+    _ensure_array();
+    g_ptr_array_insert(this->data_, index, v);
+    return begin() + index;
+  }
 };
 
 struct GHashTableFuncs
@@ -248,11 +376,16 @@ protected:
   using list_ops = GHashTableFuncs;
   using ElCKeyType = typename std::tuple_element<0, ElCType>::type;
   using ElCMappedType = typename std::tuple_element<1, ElCType>::type;
-  using ElCppKeyType = typename traits::cpptype<ElCKeyType>::type;
-  using ElCppMappedType = typename traits::cpptype<ElCMappedType>::type;
+  using ElCppKeyType = typename elcpptype<ElCKeyType, Transfer>::type;
+  using ElCppMappedType = typename elcpptype<ElCMappedType, Transfer>::type;
 
   static_assert(sizeof(ElCKeyType) == sizeof(gpointer), "");
   static_assert(sizeof(ElCMappedType) == sizeof(gpointer), "");
+
+  using key_type = const ElCppKeyType;
+  using mapped_type = ElCppMappedType;
+  using value_type = std::pair<ElCppKeyType, mapped_type>;
+  using const_value_type = std::pair<const ElCppKeyType, const mapped_type>;
 
   using state_type = int; // dummy
   state_type _create()
@@ -310,6 +443,150 @@ protected:
     g_hash_table_unref(this->data_);
     this->data_ = nullptr;
   }
+
+public:
+  class const_iterator
+      : public std::iterator<std::input_iterator_tag, const_value_type,
+            std::ptrdiff_t, const_value_type *, const_value_type &>
+  {
+    using self_type = const_iterator;
+
+    enum State { NONE, INIT, ITERATING, DONE };
+
+    ::GHashTableIter iter;
+    std::pair<gpointer, gpointer> kv;
+    State state;
+
+    const_value_type *_cast()
+    {
+      // sanity check in view of rough cast
+      static_assert(sizeof(kv) == sizeof(const_value_type), "");
+      return reinterpret_cast<const_value_type *>(&kv);
+    }
+
+    ::GHashTable *_table() const
+    {
+      return state == NONE || state == DONE
+                 ? nullptr
+                 : g_hash_table_iter_get_hash_table(
+                       const_cast<::GHashTableIter *>(&iter));
+    }
+
+  public:
+    const_iterator(
+        ::GHashTable *table, gpointer key = nullptr, gpointer value = nullptr)
+        : state(NONE)
+    {
+      if (table) {
+        g_hash_table_iter_init(&iter, table);
+        state = INIT;
+        // if iterator is created as a result of a find,
+        // then we arrange for lazy sync of hash table iterator
+        if (G_LIKELY(!key && !value)) {
+          state = ITERATING;
+          ++(*this);
+        } else {
+          kv = {key, value};
+        }
+      }
+    }
+
+    const_value_type &operator*() { return *_cast(); }
+    const_value_type *operator->() { return _cast(); }
+
+    bool operator==(const self_type &other)
+    {
+      auto t = _table();
+      return (t == other._table()) && (!t || (kv.first == other.kv.first));
+    }
+    bool operator!=(const self_type &other) { return !(*this == other); }
+
+    self_type &operator++()
+    {
+      bool has_more = true;
+      // if needed, sync iterator with key
+      if (G_UNLIKELY(state != ITERATING)) {
+        gpointer key{}, value{};
+        while (has_more && key != kv.first) {
+          has_more = g_hash_table_iter_next(&iter, &key, &value);
+        }
+      }
+      if (G_LIKELY(has_more))
+        has_more = g_hash_table_iter_next(&iter, &kv.first, &kv.second);
+      state = has_more ? ITERATING : DONE;
+      return *this;
+    }
+  };
+
+  // consistency
+  using iterator = const_iterator;
+
+  const_iterator cbegin() const { return {this->data_}; }
+  const_iterator cend() const { return {nullptr}; }
+
+  const_iterator begin() const { return cbegin(); };
+  const_iterator end() const { return cend(); };
+
+  size_t size() const
+  {
+    return this->data_ ? g_hash_table_size(this->data_) : 0;
+  }
+  bool empty() const { return size() == 0; }
+
+  GI_DISABLE_METHOD_NONE
+  void clear()
+  {
+    if (this->data_)
+      g_hash_table_remove_all(this->data_);
+  };
+
+  size_t count(key_type &key) const
+  {
+    if (!this->data_)
+      return 0;
+    auto v = unwrap(key, transfer_none, direction_in);
+    return g_hash_table_contains(this->data_, v) ? 1 : 0;
+  }
+
+  const_iterator find(key_type &key) const
+  {
+    if (this->data_) {
+      auto v = unwrap(key, transfer_none, direction_in);
+      gpointer lv;
+      if (g_hash_table_lookup_extended(this->data_, v, nullptr, &lv))
+        return {this->data_, gpointer(v), gpointer(lv)};
+    }
+    return end();
+  }
+
+  typename elcpptype<ElCMappedType, transfer_none_t>::type lookup(
+      key_type &key) const
+  {
+    auto it = find(key);
+    if (it == end())
+      return {};
+    // decay copy should be possible
+    return it->second;
+  }
+
+  GI_DISABLE_METHOD_NONE
+  bool replace(ElCppKeyType &&key, ElCppMappedType &&value)
+  {
+    _create();
+    auto kv = unwrap(std::move(key), Transfer(), direction_in);
+    auto vv = unwrap(std::move(value), Transfer(), direction_in);
+    return g_hash_table_replace(this->data_, kv, vv);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  size_t erase(key_type &key)
+  {
+    if (this->data_) {
+      auto v = unwrap(key, transfer_none, direction_in);
+      return g_hash_table_remove(this->data_, gpointer(v)) ? 1 : 0;
+    }
+    return 0;
+  }
 };
 
 template<typename ListType>
@@ -347,6 +624,15 @@ struct LinkedListOps<::GSList>
   {
     return g_slist_prepend(l, data);
   }
+  static ::GSList *last(::GSList *l) { return g_slist_last(l); }
+  static ::GSList *insert_before(::GSList *l, ::GSList *link, gpointer data)
+  {
+    return g_slist_insert_before(l, link, data);
+  }
+  static ::GSList *delete_link(::GSList *l, ::GSList *link)
+  {
+    return g_slist_delete_link(l, link);
+  }
   static ::GSList *reverse(::GSList *l) { return g_slist_reverse(l); }
 };
 
@@ -365,6 +651,15 @@ struct LinkedListOps<::GList>
   static ::GList *prepend(::GList *l, gpointer data)
   {
     return g_list_prepend(l, data);
+  }
+  static ::GList *last(::GList *l) { return g_list_last(l); }
+  static ::GList *insert_before(::GList *l, ::GList *link, gpointer data)
+  {
+    return g_list_insert_before(l, link, data);
+  }
+  static ::GList *delete_link(::GList *l, ::GList *link)
+  {
+    return g_list_delete_link(l, link);
   }
   static ::GList *reverse(::GList *l) { return g_list_reverse(l); }
 };
@@ -457,6 +752,169 @@ protected:
   {
     LinkedListOps<ListType>::free(this->data_);
     this->data_ = nullptr;
+  }
+
+  static void _destroy(gpointer value)
+  {
+    _traits::destroy<ElCType>::func(ElCType(value));
+  }
+
+public:
+  using value_type = typename elcpptype<ElCType, Transfer>::type;
+  static constexpr bool is_glist = std::is_same<ListType, ::GList>::value;
+
+  template<typename value_t>
+  class iterator_t : public std::iterator<std::forward_iterator_tag, value_t,
+                         std::ptrdiff_t, value_t *, value_t &>
+  {
+    using self_type = iterator_t;
+    friend class CollectionBase;
+    ListType *it = nullptr;
+
+  public:
+    iterator_t(ListType *l = nullptr) : it(l){};
+
+    // construct const from non-const
+    template<typename other_value_t,
+        typename Enable = typename std::enable_if<
+            std::is_convertible<other_value_t *, value_t *>::value>::type>
+    iterator_t(const iterator_t<other_value_t> &oi) : iterator_t(oi.it)
+    {}
+
+    value_t &operator*() { return *operator->(); }
+
+    value_t *operator->()
+    {
+      return wrap_cast<Transfer>((ElCType *)(&it->data));
+    }
+
+    bool operator==(const self_type &other) { return it == other.it; }
+
+    bool operator!=(const self_type &other) { return !(*this == other); }
+
+    self_type &operator++()
+    {
+      if (it)
+        it = it->next;
+      return *this;
+    }
+
+    self_type operator++(int)
+    {
+      auto ret = *this;
+      ++(*this);
+      return ret;
+    }
+  };
+
+  using const_iterator = iterator_t<const value_type>;
+  using iterator = iterator_t<value_type>;
+
+  const_iterator begin() const { return cbegin(); }
+  const_iterator end() const { return cend(); }
+
+  const_iterator cbegin() const { return {this->data_}; }
+  const_iterator cend() const { return {}; }
+
+  GI_DISABLE_METHOD_NONE
+  iterator begin() { return {this->data_}; }
+  GI_DISABLE_METHOD_NONE
+  iterator end() { return {}; }
+
+  bool empty() const noexcept { return !this->data_; }
+
+  GI_DISABLE_METHOD_NONE
+  void push_front(const value_type &v)
+  {
+    auto cv = unwrap(v, Transfer(), direction_in);
+    this->data_ = LinkedListOps<ListType>::prepend(this->data_, cv);
+  }
+  GI_DISABLE_METHOD_NONE
+  void push_front(value_type &&v)
+  {
+    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    this->data_ = LinkedListOps<ListType>::prepend(this->data_, cv);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  void pop_front()
+  {
+    if (this->data_)
+      _destroy(this->data_->data);
+    this->data_ =
+        LinkedListOps<ListType>::delete_link(this->data_, this->data_);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  void push_back(const value_type &v)
+  {
+    auto cv = unwrap(v, Transfer(), direction_in);
+    this->data_ = LinkedListOps<ListType>::append(this->data_, cv);
+  }
+  GI_DISABLE_METHOD_NONE
+  void push_back(value_type &&v)
+  {
+    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    this->data_ = LinkedListOps<ListType>::append(this->data_, cv);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  void pop_back()
+  {
+    auto last = LinkedListOps<ListType>::last(this->data_);
+    if (last)
+      _destroy(last->data);
+    this->data_ = LinkedListOps<ListType>::delete_link(this->data_, last);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  iterator erase(const_iterator pos)
+  {
+    ListType *next = nullptr;
+    if (pos.it) {
+      next = pos.it->next;
+      _destroy(pos.it->data);
+    }
+    this->data_ = LinkedListOps<ListType>::delete_link(this->data_, pos.it);
+    return {next};
+  }
+
+  template<typename Enable = void,
+      typename Check = typename std::enable_if<
+          std::is_void<Enable>::value && Transfer().value && is_glist>::type>
+  iterator insert(const_iterator pos, const value_type &v)
+  {
+    auto cv = unwrap(v, Transfer(), direction_in);
+    return _insert(pos, cv);
+  }
+  template<typename Enable = void,
+      typename Check = typename std::enable_if<
+          std::is_void<Enable>::value && Transfer().value && is_glist>::type>
+  iterator insert(const_iterator pos, value_type &&v)
+  {
+    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    return _insert(pos, cv);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  void reverse()
+  {
+    this->data_ = LinkedListOps<ListType>::reverse(this->data_);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  void clear()
+  {
+    this->_deleter(this->data_);
+    this->data_ = nullptr;
+  }
+
+protected:
+  iterator _insert(const_iterator pos, gpointer v)
+  {
+    this->data_ =
+        LinkedListOps<ListType>::insert_before(this->data_, pos.it, v);
+    return {pos.it ? pos.it->prev : LinkedListOps<ListType>::last(this->data_)};
   }
 };
 
@@ -573,17 +1031,23 @@ protected:
     this->size_ = lsize;
   }
 
+  void _reserve(size_t capacity)
+  {
+    if (this->capacity_ < capacity + (SIZE == ZT)) {
+      this->capacity_ =
+          std::max(std::max(2 * this->capacity_, size_t(2)), capacity);
+      this->data_ =
+          (ElCType *)g_realloc_n(this->data_, this->capacity_, sizeof(ElCType));
+    }
+  }
+
   state_type _push(state_type s, ElCType item)
   {
     // should only get here if previously allocated
     assert(this->capacity_ > 0);
     auto offset = s - this->data_;
-    if (size_t(offset + (SIZE == ZT)) >= this->capacity_) {
-      this->capacity_ = 2 * this->capacity_;
-      this->data_ =
-          (ElCType *)g_realloc_n(this->data_, this->capacity_, sizeof(ElCType));
-      s = this->data_ + offset;
-    }
+    _reserve(offset + 1);
+    s = this->data_ + offset;
     *s = item;
     ++this->size_;
     ++s;
@@ -643,6 +1107,125 @@ public:
   {
     static_assert(SIZE != ZT, "");
     return this->size_;
+  }
+
+  using value_type = typename elcpptype<ElCType, Transfer>::type;
+
+  // assume same layout of wrapper and wrappee
+  static_assert(sizeof(value_type) == sizeof(ElCType), "");
+  static_assert(sizeof(value_type[2]) == sizeof(ElCType[2]), "");
+
+  using iterator = value_type *;
+  using const_iterator = const value_type *;
+
+  const_iterator cbegin() const
+  {
+    return this->data_ ? wrap_cast<Transfer>(this->data_) : nullptr;
+  }
+  const_iterator cend() const
+  {
+    return this->data_ ? begin() + this->size_ : nullptr;
+  }
+
+  const_iterator begin() const { return cbegin(); }
+  const_iterator end() const { return cend(); }
+
+  GI_DISABLE_METHOD_NONE
+  iterator begin()
+  {
+    return this->data_ ? wrap_cast<Transfer>(this->data_) : nullptr;
+  }
+  GI_DISABLE_METHOD_NONE
+  iterator end() { return this->data_ ? begin() + this->size_ : nullptr; }
+
+  size_t size() const { return this->size_; }
+  bool empty() const { return size() == 0; }
+
+  GI_DISABLE_METHOD_NONE
+  void push_front(const value_type &v) { insert(begin(), v); }
+  GI_DISABLE_METHOD_NONE
+  void push_front(value_type &&v) { insert(begin(), std::move(v)); }
+
+  GI_DISABLE_METHOD_NONE
+  void pop_front() { erase(begin()); }
+
+  GI_DISABLE_METHOD_NONE
+  void push_back(const value_type &v) { insert(end(), v); }
+  GI_DISABLE_METHOD_NONE
+  void push_back(value_type &&v) { insert(end(), std::move(v)); }
+
+  GI_DISABLE_METHOD_NONE
+  void pop_back()
+  {
+    if (!empty())
+      erase(end() - 1);
+  }
+
+  GI_DISABLE_METHOD_NONE
+  iterator erase(const_iterator pos) { return erase(pos, pos + 1); }
+
+  GI_DISABLE_METHOD_NONE
+  iterator erase(const_iterator first, const_iterator last)
+  {
+    if (this->data_ && this->size_ > 0 && first < last) {
+      size_t index = first - begin();
+      size_t cnt = last - first;
+      size_t lindex = std::min(index + cnt, this->size_);
+      for (auto i = index; i < lindex; ++i)
+        _traits::destroy<ElCType>::func(this->data_[index]);
+      if (lindex < this->size_)
+        memmove(this->data_ + index, this->data_ + lindex,
+            sizeof(*this->data_) * (this->size_ - lindex));
+      this->size_ -= cnt;
+      if (SIZE == ZT)
+        this->data_[this->size_] = ElCType{};
+      return begin() + index;
+    }
+    return begin();
+  }
+
+  GI_DISABLE_METHOD_NONE
+  iterator insert(const_iterator pos, const value_type &v)
+  {
+    auto cv = unwrap(v, Transfer(), direction_in);
+    return _insert(pos, cv);
+  }
+  GI_DISABLE_METHOD_NONE
+  iterator insert(const_iterator pos, value_type &&v)
+  {
+    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    return _insert(pos, cv);
+  }
+
+  size_t capacity() const { return this->capacity_; }
+
+  GI_DISABLE_METHOD_NONE
+  void reserve(size_t capacity) { _reserve(capacity); }
+
+  // erase to avoid memory free
+  GI_DISABLE_METHOD_NONE
+  void clear() { erase(begin(), end()); }
+
+protected:
+  iterator _insert(const_iterator pos, ElCType v)
+  {
+    // establish index before potential create
+    size_t index = pos - begin();
+    // grow if needed
+    _reserve(this->size_ + 1);
+    // move if needed
+    if (index < this->size_)
+      memmove(this->data_ + index + 1, this->data_ + index,
+          sizeof(*this->data_) * (this->size_ - index));
+    // insert
+    ++this->size_;
+    this->data_[index] = v;
+    // ensure ZT if applicable
+    if (SIZE == ZT) {
+      assert(this->size_ < this->capacity_);
+      this->data_[this->size_] = ElCType{};
+    }
+    return begin() + index;
   }
 };
 
@@ -835,6 +1418,13 @@ protected:
   }
 
 public:
+  // some common type blurbs
+  using value_type = typename super_type::value_type;
+  using size_type = std::size_t;
+  using difference_type = std::ptrdiff_t;
+  using reference = value_type &;
+  using const_reference = const value_type &;
+
   // used by code generation (for non-plain array case)
   // but could be of general use
   template<typename OutIterator>
@@ -1007,6 +1597,81 @@ public:
     return result;
   }
 
+  // generic method(s)
+
+  GI_DISABLE_METHOD_NONE
+  value_type &front() { return *this->begin(); }
+  const value_type &front() const { return *this->begin(); }
+
+#define GI_ENABLE_METHOD_ARRAY_NOT_NONE \
+  template<typename Enable = void, \
+      typename Check = typename std::enable_if< \
+          std::is_void<Enable>::value && \
+          std::is_pointer<typename super_type::const_iterator>::value && \
+          !std::is_same<Transfer, transfer_none_t>::value>::type>
+
+#define GI_ENABLE_METHOD_ARRAY \
+  template<typename Enable = void, \
+      typename Check = typename std::enable_if< \
+          std::is_void<Enable>::value && \
+          std::is_pointer<typename super_type::const_iterator>::value>::type>
+
+  GI_ENABLE_METHOD_ARRAY_NOT_NONE
+  value_type &back() { return *(this->end() - 1); }
+  GI_ENABLE_METHOD_ARRAY
+  const value_type &back() const { return *(this->end() - 1); }
+
+  GI_ENABLE_METHOD_ARRAY_NOT_NONE
+  value_type *data() { return this->begin(); }
+  GI_ENABLE_METHOD_ARRAY
+  const value_type *data() const { return this->begin(); }
+
+  GI_ENABLE_METHOD_ARRAY_NOT_NONE
+  value_type &operator[](size_type pos) { return *(this->begin() + pos); }
+  GI_ENABLE_METHOD_ARRAY
+  const value_type &operator[](size_type pos) const
+  {
+    return *(this->begin() + pos);
+  }
+
+  GI_ENABLE_METHOD_ARRAY_NOT_NONE
+  value_type &at(size_type pos)
+  {
+    if (pos >= this->size())
+      try_throw(std::out_of_range("Collection::at"));
+    return *(this->begin() + pos);
+  }
+  GI_ENABLE_METHOD_ARRAY
+  const value_type &at(size_type pos) const
+  {
+    if (pos >= this->size())
+      try_throw(std::out_of_range("Collection::at"));
+    return *(this->begin() + pos);
+  }
+
+  GI_ENABLE_METHOD_ARRAY
+  void resize(size_type s)
+  {
+    auto size = this->size();
+    if (s < size) {
+      this->erase(this->begin() + s, this->end());
+    } else if (s > size) {
+      auto cnt = s - size;
+      while (cnt) {
+        this->push_back({});
+        --cnt;
+      }
+    }
+  }
+
+  GI_DISABLE_METHOD_NONE
+  void swap(Collection &other)
+  {
+    std::swap((super_type &)*this, (super_type &)other);
+  }
+
+#undef GI_ENABLE_METHOD_ARRAY
+#undef GI_ENABLE_METHOD_ARRAY_NOT_NONE
   // in unwrap below;
   // refcnt based cases support all sorts of transfer,
   // otherwise transfer must match the Transfer encoded in type
@@ -1149,6 +1814,8 @@ public:
     }
   }
 };
+
+#undef GI_DISABLE_METHOD_NONE
 
 template<typename... Args>
 struct NotifierThunk
