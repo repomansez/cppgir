@@ -985,10 +985,14 @@ class ref_ptr : public std::shared_ptr<T>
   typedef std::shared_ptr<T> super;
   typedef typename T::baseclass_type baseclass_type;
 
-  static void deleter(Object *ptr) { g_object_unref(ptr->gobj_()); }
+  static void deleter(Object *ptr)
+  {
+    if (ptr->gobj_())
+      g_object_unref(ptr->gobj_());
+  }
 
 public:
-  ref_ptr(T *ptr) : std::shared_ptr<T>(ptr, deleter) {}
+  ref_ptr(T *ptr = nullptr) : std::shared_ptr<T>(ptr, deleter) {}
 
   operator baseclass_type() { return *this->get(); }
 };
