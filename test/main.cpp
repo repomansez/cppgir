@@ -1486,6 +1486,12 @@ test_impl()
     l(u);
     auto u2 = ref_ptr_cast<UserObject>(v);
     assert(u2 == u);
+    assert(refcount(v.gobj_()) == 3);
+    auto u3 = u2;
+    assert(refcount(v.gobj_()) == 4);
+    auto u4 = std::move(u3);
+    assert(refcount(v.gobj_()) == 4);
+    assert(!u3);
   }
 }
 

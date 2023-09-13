@@ -980,19 +980,40 @@ public:
 };
 
 template<typename T>
-class ref_ptr : public std::shared_ptr<T>
+struct ObjectDeleter
 {
-  typedef std::shared_ptr<T> super;
+  void operator()(T *ob)
+  {
+    if (ob->gobj_())
+      g_object_unref(ob->gobj_());
+  }
+};
+
+template<typename T>
+class ref_ptr : public std::unique_ptr<T, ObjectDeleter<T>>
+{
+  typedef std::unique_ptr<T, ObjectDeleter<T>> super;
   typedef typename T::baseclass_type baseclass_type;
 
-  static void deleter(Object *ptr)
+public:
+  ref_ptr(T *ptr = nullptr) : super(ptr) {}
+
+  ref_ptr(ref_ptr &&other) = default;
+  ref_ptr(const ref_ptr &other) : super(nullptr)
   {
-    if (ptr->gobj_())
-      g_object_unref(ptr->gobj_());
+    if (other)
+      g_object_ref(other->gobj_());
+    this->reset(other.get());
   }
 
-public:
-  ref_ptr(T *ptr = nullptr) : std::shared_ptr<T>(ptr, deleter) {}
+  ref_ptr &operator=(ref_ptr &&other) = default;
+  ref_ptr &operator=(const ref_ptr &other)
+  {
+    if (other && &other != this)
+      g_object_ref(other->gobj_());
+    this->reset(other.get());
+    return *this;
+  }
 
   operator baseclass_type() { return *this->get(); }
 };
