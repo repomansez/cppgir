@@ -2118,7 +2118,9 @@ private:
   using super::gobj_;
 
 protected:
+  GI_DISABLE_DEPRECATED_WARN_BEGIN
   using super::super;
+  GI_DISABLE_DEPRECATED_WARN_END
 
   virtual int vmethod_(int a, int b) override
   {
@@ -2257,11 +2259,13 @@ public:
   int imethod_(int a) override { return 5 * a; }
 };
 
+GI_DISABLE_DEPRECATED_WARN_BEGIN
 class OldUserDerived : public DerivedImpl
 {
 public:
   OldUserDerived() : DerivedImpl(typeid(*this)) {}
 };
+GI_DISABLE_DEPRECATED_WARN_END
 
 static const int DEFAULT_PROP_INT = 7;
 
@@ -2271,8 +2275,7 @@ class UserObject : public ExampleInterfaceImpl,
 {
 public:
   UserObject()
-      : ObjectImpl(
-            typeid(UserObject), {}, {{NAME_INUMBER, {&prop_itf_int, nullptr}}}),
+      : ObjectImpl(this, {}, {{NAME_INUMBER, {&prop_itf_int, nullptr}}}),
         signal_demo_(this, "demo"), prop_itf_int(this, NAME_INUMBER),
         prop_int(
             this, "prop_int", "prop_int", "prop_int", 0, 10, DEFAULT_PROP_INT),

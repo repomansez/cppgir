@@ -534,7 +534,7 @@ protected:
   c_type gobj_() { return (c_type)this->gobject_; }
 
   // constructor to be used by custom subclass
-  ClassTemplate(const std::type_info &ti,
+  [[deprecated]] ClassTemplate(const std::type_info &ti,
       const repository::GObject::construct_params &params = {},
       const properties &props = {})
       : Interfaces(instance_type_t::get_type_())...,
@@ -543,7 +543,7 @@ protected:
   {}
 
   // constructor for inner inheritance chain
-  ClassTemplate(GType base, const gi::cstring_v klassname,
+  [[deprecated]] ClassTemplate(GType base, const gi::cstring_v klassname,
       const ObjectClass::ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
@@ -607,7 +607,7 @@ public:
   using ObjectT::gobj_;
 
 protected:
-  ObjectImpl(const std::type_info &ti,
+  [[deprecated]] ObjectImpl(const std::type_info &ti,
       const repository::GObject::construct_params &params =
           repository::GObject::construct_params{},
       const properties &props = properties{})

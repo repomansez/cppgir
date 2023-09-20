@@ -30,7 +30,7 @@ public:
 
 public:
   Person()
-      : ObjectImpl(typeid(Person)),
+      : ObjectImpl(this),
         // the setup parameters shadow the corresponding g_param_spec_xxx
         // so in practice define the property (name, nick, description)
         // along with min, max, default and so (where applicable)

@@ -38,7 +38,7 @@ class TreeViewFilterWindow : public Gtk::impl::WindowImpl
   std::string current_filter_language_;
 
 public:
-  TreeViewFilterWindow() : Gtk::impl::WindowImpl(typeid(*this))
+  TreeViewFilterWindow() : Gtk::impl::WindowImpl(this)
   {
     Gtk::Window &self = *(this);
     self.set_title("TreeView filter demo");
