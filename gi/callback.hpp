@@ -327,6 +327,7 @@ public:
     _callback.connected(true);
   }
 
+  // (only) used by manual callback workaround
   static R wrapper(Args... args, gpointer user_data)
   {
     auto t = reinterpret_cast<callback_wrapper *>(user_data);
@@ -552,6 +553,9 @@ mem_fun(R (T::*pm)(Args...) const, Tp object)
     return (object->*pm)(std::forward<Args>(args)...);
   };
 }
+
+// expose for use in fallback scenarios
+using detail::callback_wrapper;
 
 } // namespace gi
 

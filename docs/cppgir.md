@@ -380,6 +380,9 @@ use `--class-full` to generate a virtual method with plain C signature
 * signal;
 use `Object::connect_unchecked` (see also `gst.cpp` example)
 
+* callback;
+use `gi::callback_wrapper` (see also in same example location as above)
+
 
 ## ENVIRONMENT
 

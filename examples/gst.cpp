@@ -92,6 +92,20 @@ public:
       };
       bus.connect_unchecked<void(GstBus *, GstMessage *)>("message", h);
     }
+    // likewise, if a callback is to be used whose arguments are not supported
+    // or in a function that is not supported, then the following is a fallback
+    // which still allows to use lambda (and such)
+    // and also provides some ownership management
+    if (false) {
+      auto h = []() { return false; };
+      auto cb = new gi::callback_wrapper<gboolean(), false>(h);
+      // now the above pointer is managed as user data
+      // and will be suitable destroyed when needed
+      g_idle_add_full(0, &cb->wrapper, cb, &cb->destroy);
+      // in case of a typical single-use async callback (with no GDestroyNotify)
+      // use true as AUTODESTROY template parameter
+      // (then it will auto-clean up after invoking callback)
+    }
 
     say("Setting pipeline to PAUSED ...");
     auto ret = playbin_.set_state(Gst::State::PAUSED_);
