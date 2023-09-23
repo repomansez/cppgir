@@ -132,14 +132,14 @@ protected:
   {
     return gi::wrap(
         (typename instance_type_t::BaseObjectType *)g_object_ref(gobject_),
-        gi::transfer_full, gi::direction_out);
+        gi::transfer_full);
   }
 
   instance_type_t interface_()
   {
     return gi::wrap(
         (typename instance_type_t::BaseObjectType *)g_object_ref(gobject_),
-        gi::transfer_full, gi::direction_out);
+        gi::transfer_full);
   }
 };
 
@@ -500,7 +500,7 @@ public:
     init(instance_type::get_type_(), ti.name(), nullptr, params, props);
   }
 
-  operator Object() { return gi::wrap(gobject_, transfer_none, direction_out); }
+  operator Object() { return gi::wrap(gobject_, transfer_none); }
 
   GObjectClass *gobj_klass()
   {
@@ -590,7 +590,7 @@ public:
   {
     return gi::wrap((typename instance_type_t::BaseObjectType *)g_object_ref(
                         this->gobject_),
-        gi::transfer_full, gi::direction_out);
+        gi::transfer_full);
   }
 };
 

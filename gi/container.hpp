@@ -50,7 +50,7 @@ _destroy(CType v)
 {
   // destroy by wrapping a temporary with full transfer
   // and then simply dropping that temporary
-  wrap(v, transfer_full, direction_out);
+  wrap(v, transfer_full);
 }
 
 // C type case
@@ -317,13 +317,13 @@ public:
   GI_DISABLE_METHOD_NONE
   iterator insert(const_iterator pos, const value_type &v)
   {
-    auto cv = unwrap(v, Transfer(), direction_in);
+    auto cv = unwrap(v, Transfer());
     return _insert(pos, cv);
   }
   GI_DISABLE_METHOD_NONE
   iterator insert(const_iterator pos, value_type &&v)
   {
-    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    auto cv = unwrap(std::move(v), Transfer());
     return _insert(pos, cv);
   }
 
@@ -544,14 +544,14 @@ public:
   {
     if (!this->data_)
       return 0;
-    auto v = unwrap(key, transfer_none, direction_in);
+    auto v = unwrap(key, transfer_none);
     return g_hash_table_contains(this->data_, v) ? 1 : 0;
   }
 
   const_iterator find(key_type &key) const
   {
     if (this->data_) {
-      auto v = unwrap(key, transfer_none, direction_in);
+      auto v = unwrap(key, transfer_none);
       gpointer lv;
       if (g_hash_table_lookup_extended(this->data_, v, nullptr, &lv))
         return {this->data_, gpointer(v), gpointer(lv)};
@@ -573,8 +573,8 @@ public:
   bool replace(ElCppKeyType &&key, ElCppMappedType &&value)
   {
     _create();
-    auto kv = unwrap(std::move(key), Transfer(), direction_in);
-    auto vv = unwrap(std::move(value), Transfer(), direction_in);
+    auto kv = unwrap(std::move(key), Transfer());
+    auto vv = unwrap(std::move(value), Transfer());
     return g_hash_table_replace(this->data_, kv, vv);
   }
 
@@ -582,7 +582,7 @@ public:
   size_t erase(key_type &key)
   {
     if (this->data_) {
-      auto v = unwrap(key, transfer_none, direction_in);
+      auto v = unwrap(key, transfer_none);
       return g_hash_table_remove(this->data_, gpointer(v)) ? 1 : 0;
     }
     return 0;
@@ -826,13 +826,13 @@ public:
   GI_DISABLE_METHOD_NONE
   void push_front(const value_type &v)
   {
-    auto cv = unwrap(v, Transfer(), direction_in);
+    auto cv = unwrap(v, Transfer());
     this->data_ = LinkedListOps<ListType>::prepend(this->data_, cv);
   }
   GI_DISABLE_METHOD_NONE
   void push_front(value_type &&v)
   {
-    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    auto cv = unwrap(std::move(v), Transfer());
     this->data_ = LinkedListOps<ListType>::prepend(this->data_, cv);
   }
 
@@ -848,13 +848,13 @@ public:
   GI_DISABLE_METHOD_NONE
   void push_back(const value_type &v)
   {
-    auto cv = unwrap(v, Transfer(), direction_in);
+    auto cv = unwrap(v, Transfer());
     this->data_ = LinkedListOps<ListType>::append(this->data_, cv);
   }
   GI_DISABLE_METHOD_NONE
   void push_back(value_type &&v)
   {
-    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    auto cv = unwrap(std::move(v), Transfer());
     this->data_ = LinkedListOps<ListType>::append(this->data_, cv);
   }
 
@@ -884,7 +884,7 @@ public:
           std::is_void<Enable>::value && Transfer().value && is_glist>::type>
   iterator insert(const_iterator pos, const value_type &v)
   {
-    auto cv = unwrap(v, Transfer(), direction_in);
+    auto cv = unwrap(v, Transfer());
     return _insert(pos, cv);
   }
   template<typename Enable = void,
@@ -892,7 +892,7 @@ public:
           std::is_void<Enable>::value && Transfer().value && is_glist>::type>
   iterator insert(const_iterator pos, value_type &&v)
   {
-    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    auto cv = unwrap(std::move(v), Transfer());
     return _insert(pos, cv);
   }
 
@@ -1187,13 +1187,13 @@ public:
   GI_DISABLE_METHOD_NONE
   iterator insert(const_iterator pos, const value_type &v)
   {
-    auto cv = unwrap(v, Transfer(), direction_in);
+    auto cv = unwrap(v, Transfer());
     return _insert(pos, cv);
   }
   GI_DISABLE_METHOD_NONE
   iterator insert(const_iterator pos, value_type &&v)
   {
-    auto cv = unwrap(std::move(v), Transfer(), direction_in);
+    auto cv = unwrap(std::move(v), Transfer());
     return _insert(pos, cv);
   }
 
@@ -1311,9 +1311,9 @@ protected:
   std::pair<gpointer, gpointer> unwrap_item(std::pair<T1, T2> &el, LVR)
   {
     // NOTE if compiler error occurs here, perhaps std::move() input
-    auto item1 = unwrap(cast_ref(el.first, LVR()), ElTransfer(), direction_in);
+    auto item1 = unwrap(cast_ref(el.first, LVR()), ElTransfer());
     static_assert(std::is_pointer<decltype(item1)>::value, "expected pointer");
-    auto item2 = unwrap(cast_ref(el.second, LVR()), ElTransfer(), direction_in);
+    auto item2 = unwrap(cast_ref(el.second, LVR()), ElTransfer());
     static_assert(std::is_pointer<decltype(item2)>::value, "expected pointer");
     return {(gpointer)item1, (gpointer)item2};
   };
@@ -1322,7 +1322,7 @@ protected:
   typename list_ops::value_type unwrap_item(T1 &el, LVR)
   {
     // NOTE if compiler error occurs here, perhaps std::move() input
-    auto item = unwrap(cast_ref(el, LVR()), ElTransfer(), direction_in);
+    auto item = unwrap(cast_ref(el, LVR()), ElTransfer());
     // only force pointers or same size to same size
     using item_type = decltype(item);
     static_assert(
@@ -1392,8 +1392,8 @@ protected:
                       (traits::is_reftype<DestType1>::value ||
                           traits::is_reftype<DestType2>::value)),
         "full transfer to reftype");
-    auto item1 = wrap((KeyCType)el.first, ElTransfer(), direction_out);
-    auto item2 = wrap((ElCType)el.second, ElTransfer(), direction_out);
+    auto item1 = wrap((KeyCType)el.first, ElTransfer());
+    auto item2 = wrap((ElCType)el.second, ElTransfer());
     *out = std::make_pair(std::move(item1), std::move(item2));
   };
 
@@ -1414,7 +1414,7 @@ protected:
             sizeof(item_type) == sizeof(ElCType),
         "expected pointer or matched size");
     // could have const char** or so, so let's (const) cast the hard way
-    *out = wrap((ElCType)el, ElTransfer(), direction_out);
+    *out = wrap((ElCType)el, ElTransfer());
   }
 
 public:
@@ -1680,8 +1680,7 @@ public:
   template<typename ReqTransfer,
       typename std::enable_if<std::is_same<Transfer, ReqTransfer>::value ||
                               list_ops::refcnt>::type * = nullptr>
-  typename _detail::DataType _unwrap(
-      const ReqTransfer &t, const direction_t & = direction_dummy) &&
+  typename _detail::DataType _unwrap(const ReqTransfer &t) &&
   {
     auto l = this->data_;
     // be nice to subtype below
@@ -1698,8 +1697,7 @@ public:
           (std::is_same<Transfer, ReqTransfer>::value &&
               std::is_same<ReqTransfer, transfer_none_t>::value)>::type * =
           nullptr>
-  typename _detail::DataType _unwrap(
-      const ReqTransfer &t, const direction_t & = direction_dummy) &
+  typename _detail::DataType _unwrap(const ReqTransfer &t) &
   {
     if (list_ops::refcnt)
       return ((t.value != transfer_none.value) && this->data_)

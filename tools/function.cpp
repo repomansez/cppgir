@@ -438,9 +438,8 @@ public:
         if ((is_string || (flags & TYPE_BOXED)) &&
             pinfo.transfer == TRANSFER_FULL)
           wpname = fmt::format("{}({})", MOVE, pname);
-        callexp =
-            fmt::format(GI_NS_SCOPED + "unwrap ({}, {}, gi::direction_in)",
-                wpname, get_transfer_parameter(transfer));
+        callexp = fmt::format(GI_NS_SCOPED + "unwrap ({}, {})", wpname,
+            get_transfer_parameter(transfer));
       }
     } else if (flags & TYPE_CONTAINER) {
       auto &&cppreftype = tinfo.first.cppreftype(pinfo.transfer);
@@ -497,8 +496,8 @@ public:
         // move needed in case of full transfer with single ownership
         // so let's move anyways in all cases
         unwrapvar = fmt::format("{}({})", MOVE, pname);
-        auto s = fmt::format("auto {} = unwrap ({}, {}, direction_in)", tmpvar,
-            unwrapvar, get_transfer_parameter(pinfo.transfer));
+        auto s = fmt::format("auto {} = unwrap ({}, {})", tmpvar, unwrapvar,
+            get_transfer_parameter(pinfo.transfer));
         def.pre_call.push_back(s);
         callexps.emplace_back(param_no, tmpvar);
       } else {

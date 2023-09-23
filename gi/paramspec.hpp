@@ -219,8 +219,7 @@ public:
 
   ParamSpec get_redirect_target()
   {
-    return gi::wrap(g_param_spec_get_redirect_target(gobj_()), transfer_none,
-        direction_out);
+    return gi::wrap(g_param_spec_get_redirect_target(gobj_()), transfer_none);
   }
 
   // struct fields

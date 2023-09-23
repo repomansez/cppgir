@@ -145,9 +145,10 @@ public:
   self &operator=(const self &other) = default;
   self &operator=(self &&other) = default;
 
+  // always arrange to sink by default nowadays
   template<typename Cpp>
   static Cpp wrap(
-      const typename Cpp::BaseObjectType *obj, bool own, bool argout)
+      const typename Cpp::BaseObjectType *obj, bool own, bool argout = true)
   {
     static_assert(sizeof(Cpp) == sizeof(self), "type wrap not supported");
     static_assert(std::is_base_of<self, Cpp>::value, "type wrap not supported");

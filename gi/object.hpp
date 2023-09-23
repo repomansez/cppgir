@@ -230,7 +230,7 @@ public:
     auto parameters = make_construct_params(std::forward<Args>(args)...);
     typename TYPE::BaseObjectType *result =
         (typename TYPE::BaseObjectType *)new_(TYPE::get_type_(), parameters);
-    return gi::wrap(result, transfer_full, direction_out);
+    return gi::wrap(result, transfer_full);
   }
 
   // property stuff
@@ -341,7 +341,7 @@ public:
     if (_throw && !spec)
       detail::try_throw(
           detail::unknown_property_error(gobj_type_(), propname.c_str()));
-    return gi::wrap(spec, transfer_none, direction_out);
+    return gi::wrap(spec, transfer_none);
   }
 
   gi::Collection<gi::DSpan, GParamSpec *, gi::transfer_container_t>

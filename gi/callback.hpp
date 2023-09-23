@@ -17,6 +17,60 @@ exception_desc(const std::exception &e)
   return desc ? desc : typeid(e).name();
 }
 
+// (re)float only applies to GObject
+template<typename CppType, typename Transfer,
+    typename std::enable_if<!traits::is_object<CppType>::value>::type * =
+        nullptr>
+auto
+unwrap_maybe_float(CppType &&v, const Transfer &t)
+{
+  return unwrap(std::forward<CppType>(v), t);
+}
+
+// (re) float only for transfer none/floating
+template<typename CppType,
+    typename std::enable_if<traits::is_object<CppType>::value>::type * =
+        nullptr>
+inline typename traits::ctype<CppType>::type
+unwrap_maybe_float(CppType &&v, const transfer_full_t &t)
+{
+  return unwrap(std::forward<CppType>(v), t);
+}
+
+template<typename CppType,
+    typename std::enable_if<traits::is_object<CppType>::value>::type * =
+        nullptr>
+inline typename traits::ctype<CppType>::type
+unwrap_maybe_float(CppType &&v, const transfer_none_t &)
+{
+  // expected called with r-value
+  static_assert(!std::is_reference<CppType>::value, "");
+  // steal/take from wrapper
+  auto result = (typename traits::ctype<CppType>::type)v.release_();
+  // the following is essentially a bit of a hack as mentioned in
+  // https://bugzilla.gnome.org/show_bug.cgi?id=693393)
+  // that is, we are about to return an object to C (from binding/callback)
+  // and this should be done with none transfer
+  // this none may actually mean floating (e.g. a factory-like callback)
+  // but no way to know from annotations
+  // so if at runtime the wrapper actually holds the only reference,
+  // then it is about to be destroyed (when wrapper goes away)
+  // *before* the object can make it back to caller
+  // so turn that ref into a floating one (as only that makes sense)
+  // if it is not the only ref, it is kept alive elsewhere
+  // (as typically so for a "getter" callback)
+  // so it is really treated as none
+  auto obj = (GObject *)result;
+  // theoretically not MT safe, but if == 1, only 1 thread should be involved
+  if (obj->ref_count == 1) {
+    g_object_force_floating(obj);
+  } else {
+    // otherwise unref as wrapper would have
+    g_object_unref(obj);
+  }
+  return result;
+}
+
 // handles all calls C -> C++ (callbacks, virtual method calls)
 // restrictions though on types supported (enforced by code generation)
 template<typename T, typename RetTransfer, typename... Transfer>
@@ -58,7 +112,7 @@ private:
     auto ret =
         do_call(std::get<Index>(handlers).arg(args, Transfers())..., func, d);
     dummy_call((std::get<Index>(handlers).post(args, Transfers()), 0)...);
-    return unwrap(std::move(ret), RetTransfer(), direction_out);
+    return unwrap_maybe_float(std::move(ret), RetTransfer());
   }
 
   // void return
@@ -150,7 +204,7 @@ struct cb_arg_handler
     // the destination type here is really only relevant for collection cases
     // (since that depends on the contained element)
     // otherwise all the info is pretty much in c_type type
-    return wrap_to<typename std::decay<CppArg>::type>(arg, t, direction_in);
+    return wrap_to<typename std::decay<CppArg>::type>(arg, t);
   }
   void post(...){};
 };
@@ -222,7 +276,7 @@ struct cb_arg_handler<CppArg,
     // so we can always take any bogus value as-is
     // (which is then less sensitive to incorrect annotation)
     if (arg && (inout || traits::is_plain<BaseCppType>::value))
-      var_ = wrap_to<BaseCppType>(*arg, t, direction_out);
+      var_ = wrap_to<BaseCppType>(*arg, t);
     return rv(std::is_pointer<CppArg>());
   }
 
@@ -232,7 +286,7 @@ struct cb_arg_handler<CppArg,
   void post(c_type arg, const Transfer &t)
   {
     if (arg)
-      assign(*arg, unwrap(std::move(var_), t, direction_out));
+      assign(*arg, unwrap_maybe_float(std::move(var_), t));
   }
 };
 

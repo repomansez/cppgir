@@ -1,4 +1,3 @@
-
 #include <iostream>
 #include <memory>
 #include <unordered_map>
@@ -7,7 +6,7 @@
 #include "assert.h"
 
 #define GI_CLASS_IMPL_PRAGMA
-
+#define GI_TEST 1
 #include "gi.hpp"
 
 #include "test/test_boxed.h"
@@ -363,9 +362,9 @@ test_wrap()
 {
   { // plain boxed
     CBExample *ex = gi_cpp_cbexample_new();
-    auto cb = wrap(ex, transfer_full, direction_out);
+    auto cb = wrap(ex, transfer_full);
     assert(cb.gobj_() == ex);
-    auto cb2 = wrap(ex, transfer_none, direction_out);
+    auto cb2 = wrap(ex, transfer_none);
     assert(cb2 == cb);
     assert(cb.gobj_() == cb2.gobj_());
     auto cb3 = cb2;
@@ -376,7 +375,7 @@ test_wrap()
     assert(cbn.gobj_() != nullptr);
     assert(cbn.gobj_()->data == 0);
     // a peek
-    auto ex2 = unwrap(cbn, transfer_none, direction_in);
+    auto ex2 = unwrap(cbn, transfer_none);
     assert(ex2 == cbn.gobj_());
     // a fresh copy
     auto ex3 = unwrap(std::move(cbn), transfer_full);
@@ -409,18 +408,18 @@ test_wrap()
     r = f;
     assert(r.gobj_() == f.gobj_());
     // ref wrap
-    auto r2 = wrap(ex, transfer_none, direction_out);
+    auto r2 = wrap(ex, transfer_none);
     static_assert(std::is_same<decltype(r2), CBoxedExampleRef>::value, "");
     r = r2;
     assert(r.gobj_() == ex);
-    auto ro = unwrap(r, transfer_none, direction_out);
-    auto ri = unwrap(r, transfer_none, direction_in);
+    auto ro = unwrap(r, transfer_none);
+    auto ri = unwrap(r, transfer_none);
     assert(ri == ro);
   }
 
   { // similarly so gboxed
     GBExample *exc = gi_cpp_gbexample_new();
-    GBoxedExample w1 = wrap(exc, transfer_full, direction_in);
+    GBoxedExample w1 = wrap(exc, transfer_full);
     GBoxedExample w2 = std::move(w1);
     assert(!w1);
     assert(w2.gobj_() == exc);
@@ -437,10 +436,10 @@ test_wrap()
     r = w2;
     assert(r.gobj_() == w2.gobj_());
     // ref wrap
-    r = wrap(exc, transfer_none, direction_in);
+    r = wrap(exc, transfer_none);
     assert(r.gobj_() == exc);
-    auto ro = unwrap(r, transfer_none, direction_out);
-    auto ri = unwrap(r, transfer_none, direction_in);
+    auto ro = unwrap(r, transfer_none);
+    auto ri = unwrap(r, transfer_none);
     assert(ri == ro);
     auto rc = r.copy_();
     assert(rc != r);
@@ -458,10 +457,10 @@ test_wrap()
 
   { // string
     const gchar *str{};
-    std::string s1 = wrap(str, transfer_none, direction_in);
+    std::string s1 = wrap(str, transfer_none);
     assert(s1.empty());
     str = "TEST";
-    std::string s2 = wrap(str, transfer_none, direction_out);
+    std::string s2 = wrap(str, transfer_none);
     assert(s2 == str);
     auto *cs = unwrap(s2, transfer_none);
     assert(g_strcmp0(cs, str) == 0);
@@ -495,7 +494,7 @@ test_wrap()
   { // object
     CDerived *ob = gi_cpp_example_new();
     assert(refcount(ob) == 1);
-    auto wo = wrap(ob, transfer_none, direction_in);
+    auto wo = wrap(ob, transfer_none);
     assert(refcount(ob) == 2);
     assert(wo.gobj_() == ob);
     {
@@ -509,7 +508,7 @@ test_wrap()
       assert(refcount(ob) == 4);
     }
     assert(refcount(ob) == 2);
-    auto ob2 = unwrap(wo, transfer_none, direction_in);
+    auto ob2 = unwrap(wo, transfer_none);
     assert(ob2 == ob);
     assert(refcount(ob) == 2);
     ob2 = unwrap(wo, transfer_full);
@@ -520,7 +519,7 @@ test_wrap()
     assert(refcount(ob) == 2);
 
     // no change for full transfer
-    auto wo2 = wrap(ob, transfer_full, direction_out);
+    auto wo2 = wrap(ob, transfer_full);
     assert(wo2.gobj_() == ob);
     assert(refcount(ob) == 2);
     // compensate
@@ -538,23 +537,6 @@ test_wrap()
     Derived wo3(wo2);
     if (wo3)
       wo3 = nullptr;
-
-    // special floating
-    ob = gi_cpp_example_new();
-    wo = wrap(ob, transfer_full, direction_in);
-    assert(refcount(ob) == 1);
-    ob2 = unwrap(wo, transfer_none, direction_out);
-    // got a floating ref
-    assert(ob == ob2);
-    assert(refcount(ob) == 2);
-    assert(g_object_is_floating(ob2));
-    // accept
-    ob2 = (CDerived *)g_object_ref_sink(ob2);
-    // clear
-    wo = nullptr;
-    ob = nullptr;
-    assert(refcount(ob2) == 1);
-    g_object_unref(ob2);
   }
 
   {
@@ -577,9 +559,39 @@ test_wrap()
 
   { // wrap_to
     int x = 5;
-    auto y = wrap_to<int>(x, transfer_none, direction_out);
+    auto y = wrap_to<int>(x, transfer_none);
     assert(x == y);
-    wrap_to<std::string>("x", transfer_none, direction_in);
+    wrap_to<std::string>("x", transfer_none);
+  }
+
+  { // unwrap_maybe_float
+    CDerived *ob = gi_cpp_example_new();
+    assert(refcount(ob) == 1);
+    auto wo = wrap(ob, transfer_full);
+    assert(refcount(ob) == 1);
+    CDerived *uwo = detail::unwrap_maybe_float(std::move(wo), transfer_none);
+    assert(uwo == ob);
+    assert(!wo);
+    assert(refcount(ob) == 1);
+    assert(g_object_is_floating(ob));
+    wo = wrap(ob, transfer_none);
+    assert(refcount(ob) == 1);
+    assert(!g_object_is_floating(ob));
+    uwo = detail::unwrap_maybe_float(std::move(wo), transfer_full);
+    assert(!wo);
+    assert(uwo == ob);
+    assert(refcount(ob) == 1);
+    wo = wrap(ob, transfer_full);
+    assert(refcount(ob) == 1);
+    // wrapper will clean up
+
+    GBExample *exc = gi_cpp_gbexample_new();
+    GBoxedExample w1 = wrap(exc, transfer_full);
+    GBExample *uw1 = detail::unwrap_maybe_float(std::move(w1), transfer_full);
+    assert(!w1);
+    assert(uw1 == exc);
+    w1 = wrap(exc, transfer_full);
+    // wrapper will clean up
   }
 }
 
@@ -628,9 +640,9 @@ get_value(const gi::cstring &x)
 
 template<typename T>
 auto
-get_value(const T &x) -> decltype(unwrap(x, transfer_none, direction_in))
+get_value(const T &x) -> decltype(unwrap(x, transfer_none))
 {
-  return unwrap(const_cast<T &>(x), transfer_none, direction_in);
+  return unwrap(const_cast<T &>(x), transfer_none);
 }
 
 template<template<typename, typename, typename> class CT = CollectionProxy,
@@ -759,20 +771,20 @@ check_collection(std::vector<CppType> &&v, const Transfer &t, LVRHandler h)
   do_check();
   // in case of holder; l has ownership here (so none wrap/unwrap below ok)
   l = h.f(v);
-  auto lu = unwrap(std::move(l), t, direction_in);
+  auto lu = unwrap(std::move(l), t);
   assert(!l || !t.value);
   // last part; always need to wrap to a basic wrapper
   using WrapTypeL = CollectionProxy<::GList, CppType, Transfer>;
-  auto ln = wrap_to<WrapTypeL>(lu, t, direction_in);
+  auto ln = wrap_to<WrapTypeL>(lu, t);
   assert(lu == ln.gobj_());
   v = std::move(ln);
   do_check();
   pa = h.f(v);
-  auto pau = unwrap(std::move(pa), t, direction_in);
+  auto pau = unwrap(std::move(pa), t);
   assert(!pa || !t.value);
   // ref'ed case, so it can always take ownership
   using WrapTypeA = CollectionProxy<::GPtrArray, CppType, Transfer>;
-  auto pan = wrap_to<WrapTypeA>(pau, t, direction_in);
+  auto pan = wrap_to<WrapTypeA>(pau, t);
   assert(pau == pan.gobj_());
 }
 
@@ -842,12 +854,12 @@ check_collection(std::map<CppKey, CppType> &&v, const Transfer &t, LVRHandler h)
   do_check(w);
   // in case of holder; l has ownership here (so none wrap/unwrap below ok)
   l = h.f(w);
-  auto lu = unwrap(std::move(l), t, direction_in);
+  auto lu = unwrap(std::move(l), t);
   assert(!l || !t.value);
   // last part; always need to wrap to a basic wrapper
   using WrapType =
       CollectionProxy<::GHashTable, std::pair<CppKey, CppType>, Transfer>;
-  auto ln = wrap_to<WrapType>(lu, t, direction_in);
+  auto ln = wrap_to<WrapType>(lu, t);
   assert(lu == ln.gobj_());
 }
 
@@ -878,12 +890,10 @@ test_collection()
 {
   using namespace collection_helpers;
 
-  auto make_object = [] {
-    return wrap(gi_cpp_example_new(), transfer_full, direction_in);
-  };
+  auto make_object = [] { return wrap(gi_cpp_example_new(), transfer_full); };
 
   auto make_box = []() -> GBoxedExample {
-    return wrap(gi_cpp_gbexample_new(), transfer_full, direction_in);
+    return wrap(gi_cpp_gbexample_new(), transfer_full);
   };
 
   { // init list construction
@@ -1176,9 +1186,7 @@ test_collection()
     check_equal(ln, lc);
   }
 
-  auto uw = [](const auto &obj) {
-    return unwrap(obj, transfer_none, direction_in);
-  };
+  auto uw = [](const auto &obj) { return unwrap(obj, transfer_none); };
   auto check_list = [&uw](auto &lf, auto factory) {
     lf.push_back(factory());
     assert(!lf.empty());
@@ -1569,12 +1577,12 @@ test_exception()
   const char *msg = "exception_test";
   const int code = 42;
   GError *err = g_error_new_literal(domain, code, msg);
-  auto w = wrap(err, transfer_full, direction_out);
+  auto w = wrap(err, transfer_full);
   assert(w.matches(domain, code));
   auto what = w.what();
   assert(strstr(what, msg) != NULL);
 
-  auto wr = wrap(err, transfer_none, direction_out);
+  auto wr = wrap(err, transfer_none);
   assert(wr.matches(domain, code));
 
   GLib::Error e{std::move(w)};
@@ -1653,8 +1661,8 @@ test_callback()
   assert(p == 1);
   assert(q == 2);
 
-  auto w = wrap(gi_cpp_example_new(), transfer_full, direction_out);
-  auto w2 = wrap(gi_cpp_example_new(), transfer_full, direction_out);
+  auto w = wrap(gi_cpp_example_new(), transfer_full);
+  auto w2 = wrap(gi_cpp_example_new(), transfer_full);
   char str[] = "blah";
   auto n = [&](GBoxedExample /*b*/, Derived &ob, CppEnum *e, gi::cstring_v &s,
                gpointer &vb, GLib::Error * /*error*/) {
@@ -1747,13 +1755,13 @@ test_value()
   }
   {
     CDerived *ob = gi_cpp_example_new();
-    auto wob = wrap(ob, transfer_none, direction_out);
+    auto wob = wrap(ob, transfer_none);
     Value v(wob);
     assert(refcount(ob) == 3);
     auto w2 = v.get_value<Derived>();
     assert(w2 == wob);
     assert(refcount(ob) == 4);
-    auto wr = wrap(v.gobj_(), transfer_none, direction_out);
+    auto wr = wrap(v.gobj_(), transfer_none);
     assert(wr == v);
     assert(refcount(ob) == 4);
     g_object_unref(ob);
@@ -1788,8 +1796,8 @@ test_value()
   }
   { // wrapping
     GValue *v = (GValue *)1;
-    auto w = wrap(v, transfer_none, direction_in);
-    auto v1 = unwrap(w, transfer_none, direction_in);
+    auto w = wrap(v, transfer_none);
+    auto v1 = unwrap(w, transfer_none);
     assert(v1 = v);
   }
 }
@@ -1799,7 +1807,7 @@ test_property()
 {
   CDerived *ob = gi_cpp_example_new();
   // take ownership
-  Derived w = wrap(ob, transfer_full, direction_out);
+  Derived w = wrap(ob, transfer_full);
 
   // manual
   w.set_property(NAME_NUMBER, 5);
@@ -1831,7 +1839,7 @@ test_property()
 #endif
 
   // via proxy
-  Derived w3 = wrap(gi_cpp_example_new(), transfer_full, direction_out);
+  Derived w3 = wrap(gi_cpp_example_new(), transfer_full);
   w.property_number().set(7);
   w.property_fnumber().set(6.2);
   w.property_data().set(str);
@@ -1868,12 +1876,12 @@ test_signal()
   bool v_b = true;
   CppEnum v_e = CppEnum::VALUE_1;
   CppFlags v_f = CppFlags::VALUE_1;
-  Derived v_o = wrap(gi_cpp_example_new(), transfer_full, direction_out);
+  Derived v_o = wrap(gi_cpp_example_new(), transfer_full);
 
   // object to signal on
   CDerived *ob = gi_cpp_example_new();
   // take ownership
-  Derived w = wrap(ob, transfer_full, direction_out);
+  Derived w = wrap(ob, transfer_full);
 
   // lambda callbacks
   int recv = 0;

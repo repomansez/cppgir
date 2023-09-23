@@ -433,39 +433,6 @@ struct element_transfer<transfer_container_t>
   typedef transfer_none_t type;
 };
 
-// specify direction of wrap/unwrap (in C viewpoint/terminology), so
-// * unwrap dir out = unwrap output of a callback (output to C)
-// * unwrap dir in = unwrap function parameter (input to C)
-// * wrap dir in = wrap callback argument
-// * wrap dir out = wrap function output/return
-// the above info is only useful/relevant in case of transfer_none;
-// * determines whether to ref/ref_sink (wrap) or unref/refloat (unwrap) objects
-struct direction_t
-{
-  const int value;
-  constexpr explicit direction_t(int v = 0) : value(v) {}
-};
-// copy when needed
-struct direction_in_t : public direction_t
-{
-  constexpr direction_in_t() : direction_t(0) {}
-};
-struct direction_out_t : public direction_t
-{
-  constexpr direction_out_t() : direction_t(1) {}
-};
-// minor abuse of direction
-// only used for nullable string/char*
-struct direction_opt_t : public direction_t
-{
-  constexpr direction_opt_t() : direction_t(2) {}
-};
-
-const constexpr direction_t direction_dummy = direction_t();
-const constexpr direction_in_t direction_in = direction_in_t();
-const constexpr direction_out_t direction_out = direction_out_t();
-const constexpr direction_opt_t direction_opt = direction_opt_t();
-
 // unwrapping a callback
 // specify call scope type
 struct scope_t
