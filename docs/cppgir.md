@@ -148,6 +148,9 @@ public:
     GI_DEFINES_MEMBER(WindowClassDef, set_focus, true)
     GI_DEFINES_MEMBER(FakeInterfaceDef, set_focus, false)
   };
+  // NOTE for the auto-detection to work, the methods must be accessible
+  // so either they should be defined public, or (e.g.) WindowClassDef
+  // must be declared friend, or the above manual resolution can be used.
 
 TreeViewFilterWindow () : Gtk::impl::WindowImpl (this)
   {
