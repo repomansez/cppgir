@@ -1197,16 +1197,12 @@ public:
         auto flags = pinfo.tinfo.flags;
         // also sanity checks
         if (pinfo.direction == DIR_RETURN) {
-          // moreover, transfer none for callback return can only mean
-          // floating and so is a bit nasty, see also e.g.
-          // https://bugzilla.gnome.org/show_bug.cgi?id=693393)
-          // so is only handled for GObject and boxed _Ref case
-          if (callee && (flags & TYPE_CLASS) &&
-              pinfo.transfer != TRANSFER_FULL &&
-              !(flags & (TYPE_OBJECT | TYPE_BOXED)))
-            throw skip("invalid callback return transfer " + pinfo.transfer);
-          // NOTE constructor return transfer is often marked none =
-          // floating (so that needs a ref_sink)
+          // NOTE no more check on none return needed
+          // as return type adequately specifies this situation (e.g. cstring_v)
+          // and usual caution wrt return "temporary string" then apply
+          // (and floating return is handled by callback wrapping code)
+          // NOTE constructor return transfer is often marked none = floating
+          // so that needs a ref_sink (which wrap() will arrange)
         } else {
           // overall checks
           bool function_type = false;
