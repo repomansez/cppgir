@@ -71,6 +71,19 @@ unwrap_maybe_float(CppType &&v, const transfer_none_t &)
   return result;
 }
 
+template<typename T>
+constexpr T
+unconst(T t)
+{
+  return t;
+}
+
+inline char *
+unconst(const char *t)
+{
+  return (char *)t;
+}
+
 // handles all calls C -> C++ (callbacks, virtual method calls)
 // restrictions though on types supported (enforced by code generation)
 template<typename T, typename RetTransfer, typename... Transfer>
@@ -112,7 +125,7 @@ private:
     auto ret =
         do_call(std::get<Index>(handlers).arg(args, Transfers())..., func, d);
     dummy_call((std::get<Index>(handlers).post(args, Transfers()), 0)...);
-    return unwrap_maybe_float(std::move(ret), RetTransfer());
+    return unconst(unwrap_maybe_float(std::move(ret), RetTransfer()));
   }
 
   // void return
@@ -264,7 +277,7 @@ struct cb_arg_handler<CppArg,
   template<typename T, typename X>
   static void assign(T &t, X val)
   {
-    t = val;
+    t = unconst(val);
   }
 
   template<typename Transfer>

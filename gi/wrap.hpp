@@ -196,9 +196,9 @@ wrap(const char *v, const transfer_full_t &)
 }
 #endif
 
-// return const here;
-// + wrapped function call is force-casted anyway
-// + transfer full on callback return is not allowed in this case
+// return const here, as somewhat customary, also
+// wrapped function call is force-casted anyway (to const char* parameter)
+// FIXME ?? though const is generally rare and it breaks consistency that way
 inline const gchar *
 unwrap(const std::string &v, const transfer_none_t &)
 {
