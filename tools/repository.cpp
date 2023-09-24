@@ -273,7 +273,8 @@ Repository::discard(const key_type &girname)
   auto &&self = get_self(this);
   auto qualified = qualify(girname);
   logger(Log::LOG, "discarding girname {}", qualified);
-  self.index.erase(qualified);
+  if (!self.index.erase(qualified))
+    logger(Log::WARNING, "discarded unknown girname {}", qualified);
 }
 
 const Repository::mapped_type::tree_type &
