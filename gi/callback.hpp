@@ -2,6 +2,7 @@
 #define GI_CALLBACK_HPP
 
 #include "base.hpp"
+#include "exception.hpp"
 #include "wrap.hpp"
 
 #include <functional>
@@ -16,6 +17,78 @@ exception_desc(const std::exception &e)
   auto desc = e.what();
   return desc ? desc : typeid(e).name();
 }
+
+inline std::string
+exception_desc(...)
+{
+  return "[unknown]";
+}
+
+#if GI_CONFIG_EXCEPTIONS
+
+inline ::GError **
+find_gerror(bool &has_gerror)
+{
+  has_gerror = false;
+  return nullptr;
+}
+
+inline ::GError **
+find_gerror(bool &has_gerror, ::GError **error)
+{
+  has_gerror = true;
+  return error;
+}
+
+template<typename CT, typename... CType>
+inline ::GError **
+find_gerror(bool &has_gerror, CT /*arg*/, CType... args)
+{
+  return find_gerror(has_gerror, args...);
+}
+
+inline ::GError *
+exception_error(const repository::GLib::Error &exc)
+{
+  return g_error_copy(exc.gobj_());
+}
+
+inline ::GError *
+exception_error(const repository::GLib::Error_Ref &exc)
+{
+  return g_error_copy(exc.gobj_());
+}
+
+template<typename E>
+inline ::GError *
+exception_error(const E &exc)
+{
+  static auto quark = g_quark_from_static_string("gi-error-quark");
+  return g_error_new(quark, 0, "%s", exception_desc(exc).c_str());
+}
+
+template<bool SILENT = FALSE, typename E, typename... CType>
+void
+report_exception(const E &exc, CType... args)
+{
+  // see if we can really report error somewhere
+  bool has_gerror = false;
+  GError **error = find_gerror(has_gerror, args...);
+  if (has_gerror) {
+    g_return_if_fail(error == NULL || *error == NULL);
+    if (error)
+      *error = exception_error(exc);
+    // if caller does not need/want error, exception disappears here
+  } else {
+    // simply report the hard and simple way
+    // otherwise catch internally if something else/more is desired
+    if (!SILENT) {
+      auto msg = std::string("handler exception; ") + exception_desc(exc);
+      g_critical("%s", msg.c_str());
+    }
+  }
+}
+#endif
 
 // (re)float only applies to GObject
 template<typename CppType, typename Transfer,
@@ -150,13 +223,14 @@ public:
       return self_type::template _wrapper<R>(
           args..., func, d, std::make_index_sequence<sizeof...(Args)>());
 #if GI_CONFIG_EXCEPTIONS
+    } catch (const repository::GLib::Error &exc) {
+      report_exception(exc, args...);
+    } catch (const repository::GLib::Error_Ref &exc) {
+      report_exception(exc, args...);
     } catch (const std::exception &exc) {
-      // simply report the hard and simple way
-      // otherwise catch internally if something else/more is desired
-      auto msg = std::string("handler exception; ") + exception_desc(exc);
-      g_critical("%s", msg.c_str());
+      report_exception(exc, args...);
     } catch (...) {
-      g_critical("handler unknown exception");
+      report_exception(nullptr, args...);
     }
     return typename traits::ctype<R>::type();
 #endif

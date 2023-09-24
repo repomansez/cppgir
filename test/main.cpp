@@ -1632,6 +1632,17 @@ typedef detail::callback<int(int, float), transfer_none_t, transfer_none_t>
 void
 test_callback()
 {
+  { // exception helpers
+    detail::report_exception<true>(std::runtime_error("fail"), 5, nullptr);
+    detail::report_exception(
+        std::runtime_error("fail"), 5, (::GError **)(nullptr));
+    GError *error = nullptr;
+    detail::report_exception(std::runtime_error("fail"), 5, &error);
+    assert(error);
+    g_error_free(error);
+    error = nullptr;
+  }
+
   int calls = 0;
 
   auto l = [&](int a, float b) {
