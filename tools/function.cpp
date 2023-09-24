@@ -1040,23 +1040,25 @@ public:
                << std::endl;
     } else if (kind != EL_CALLBACK) {
       auto make_sig = [&](bool impl) {
+        bool vm = kind == EL_VIRTUAL_METHOD;
         auto prefix =
-            impl ? EMPTY
-                 : (kind == EL_VIRTUAL_METHOD
-                           ? "virtual "
-                           : ((kind != EL_METHOD) && klass.size() ? "static "
-                                                                  : ""));
+            impl
+                ? EMPTY
+                : (vm ? "virtual "
+                      : ((kind != EL_METHOD) && klass.size() ? "static " : ""));
         auto klprefix = klass.size() && impl ? klass + "::" : "";
-        auto pure = (kind == EL_VIRTUAL_METHOD && !impl ? " = 0" : "");
+        auto pure = (vm && !impl ? " = 0" : "");
         if (!impl)
           prefix += GI_INLINE + ' ';
+        // virtual method might throw in addition to error parameter
         auto sig =
             prefix +
             fmt::format("{} {}{} ({}){}{}{}", cpp_ret, klprefix,
-                unreserve(fname, kind == EL_VIRTUAL_METHOD),
-                boost::algorithm::join(cpp_decl, ", "),
+                unreserve(fname, vm), boost::algorithm::join(cpp_decl, ", "),
                 (const_method ? " const" : ""),
-                ((options.except == opt_except::THROW) ? "" : " noexcept"),
+                (((options.except == opt_except::THROW) || (vm && func.throws))
+                        ? ""
+                        : " noexcept"),
                 pure);
         // remove default values in definition
         static const std::regex re_defaultv(" =[^,)]*", std::regex::optimize);
