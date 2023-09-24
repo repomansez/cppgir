@@ -16,7 +16,7 @@ Building the code generator is based on [CMake](https://cmake.org) and requires
 Boost and [fmtlib](http://fmtlib.net/).  While it obviously depends on distribution,
 these may be typically be obtained by installing following packages;
 
-    libfmt-dev libboost-program-options-dev libboost-dev
+    libfmt-dev libboost-dev
 
 If it is required to compile the manual page ronn is required to be installed
 

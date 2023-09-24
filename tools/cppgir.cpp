@@ -7,9 +7,6 @@
 #include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/split.hpp>
 
-#include <boost/program_options.hpp>
-namespace po = boost::program_options;
-
 #include <map>
 #include <set>
 #include <vector>
@@ -130,10 +127,9 @@ getnumber(const char *s)
 }
 
 static int
-die(const po::options_description &desc, const std::string &msg = "")
+die(const std::string &desc, const std::string &msg = "")
 {
   std::cout << msg << std::endl << std::endl;
-  ;
   std::cout << desc << std::endl;
   return 1;
 }
@@ -150,59 +146,126 @@ addsplit(std::vector<std::string> &target, const std::string &src,
   }
 }
 
+namespace options
+{
+using OptionParseFunc = std::function<bool(const char *)>;
+
+struct Option
+{
+  std::string arg;
+  OptionParseFunc func;
+};
+
+Option
+make_parser(bool *val)
+{
+  auto h = [val](const char *v) {
+    *val = v ? getnumber(v) : true;
+    return true;
+  };
+  return {"", h};
+}
+
+Option
+make_parser(int *val)
+{
+  auto h = [val](const char *nextarg) {
+    try {
+      *val = std::stoi(nextarg);
+      return true;
+    } catch (const std::exception &exc) {
+      return false;
+    }
+  };
+  return {"number", h};
+}
+
+Option
+make_parser(std::string *val)
+{
+  auto h = [val](const char *nextarg) {
+    *val = nextarg;
+    return true;
+  };
+  return {"arg", h};
+}
+
+} // namespace options
+
 int
 main(int argc, char *argv[])
 {
   (void)argc;
   (void)argv;
 
-  // first collect settings from environment
-  int debug_level = getnumber("GI_DEBUG");
-  auto fpath_ignore = wrap(getenv("GI_IGNORE"));
-  auto fpath_suppress = wrap(getenv("GI_SUPPRESSION"));
-  auto fpath_gen_suppress = wrap(getenv("GI_GEN_SUPPRESSION"));
-  auto output_dir = wrap(getenv("GI_OUTPUT"));
-  int doclass = getnumber("GI_CLASS");
-  int dofullclass = getnumber("GI_CLASS_FULL");
-  int use_dl = getnumber("GI_DL");
-  int use_expected = getnumber("GI_EXPECTED");
-  int use_optional = getnumber("GI_OPTIONAL");
+  using namespace options;
 
-  auto gir_path = wrap(getenv("GI_GIR_PATH"));
+  // env/options targets
+  int debug_level{};
+  std::string fpath_ignore;
+  std::string fpath_suppress{};
+  std::string fpath_gen_suppress;
+  std::string output_dir;
+  bool doclass{};
+  bool dofullclass{};
+  bool use_dl{};
+  bool use_expected{};
+  bool use_optional{};
+  std::string gir_path;
+
+  std::string helpdesc;
+  struct OptionData
+  {
+    std::string opt;
+    std::string var;
+    const char *desc;
+    Option option{};
+  };
+  std::vector<OptionData> descs = {
+      {"help", "", "produce help message"},
+      {"debug", "GI_DEBUG", "debug level", make_parser(&debug_level)},
+      {"ignore", "GI_IGNORE", "colon separated ignore files",
+          make_parser(&fpath_ignore)},
+      {"suppression", "GI_SUPPRESSION", "colon separated suppression files",
+          make_parser(&fpath_suppress)},
+      {"gen-suppression", "G_GEN_SUPPRESSION", "generate suppression file",
+          make_parser(&fpath_gen_suppress)},
+      {"output", "GI_OUTPUT", "output directory", make_parser(&output_dir)},
+      {"gir-path", "GI_GIR_PATH", "colon separated GIR search path",
+          make_parser(&gir_path)},
+      {"class", "GI_CLASS", "generate class implementation",
+          make_parser(&doclass)},
+      {"class-full", "GI_CLASS_FULL", "generate fallback class methods",
+          make_parser(&dofullclass)},
+      {"dl", "GI_DL", "use dynamic dlopen/dlsym rather than static link",
+          make_parser(&use_dl)},
+      {"expected", "GI_EXPECTED", "use expected<> return rather than exception",
+          make_parser(&use_expected)},
+      {"optional", "GI_OPTIONAL",
+          "use std::optional<> for nullable (string) result",
+          make_parser(&use_optional)},
+  };
+
+  std::map<std::string, OptionData *> descs_index;
+
+  // first collect settings from environment
+  for (auto &e : descs) {
+    // build index
+    descs_index[e.opt] = &e;
+    // check env var
+    if (!e.var.empty() && e.option.func) {
+      if (auto v = getenv(e.var.c_str())) {
+        e.option.func(v);
+      }
+    }
+  }
+
+  // non-option argument analogue
   auto gir_top = wrap(getenv("GI_GIR"));
 
-  // then consider options
-  const char *const OP_HELP = "help";
-  const char *const OP_CLASS = "class";
-  const char *const OP_CLASS_FULL = "class-full";
-  const char *const OP_DL = "dl";
-  const char *const OP_EXPECTED = "expected";
-  const char *const OP_OPTIONAL = "optional";
-  po::options_description desc("Supported options");
+  // into settings
   std::vector<std::string> girs, ignore_files, suppress_files;
-  std::string gir_path_op;
-  // clang-format off
-  desc.add_options()(OP_HELP, "produce help message")
-    ("debug", po::value<int>(&debug_level), "debug level")
-    ("gir", po::value<std::vector<std::string>>(&girs), "GIR to process")
-    ("ignore", po::value<std::string>(&fpath_ignore),
-        "colon separated ignore files")
-    ("suppression", po::value<std::string>(&fpath_suppress),
-        "colon separated suppression files")
-    ("gen-suppression", po::value<std::string>(&fpath_gen_suppress),
-        "generate suppression file")
-    ("output", po::value<std::string>(&output_dir), "output directory")
-    ("gir-path", po::value<std::string>(&gir_path_op),
-        "colon separated GIR search path")
-    (OP_CLASS, "generate class implementation")
-    (OP_CLASS_FULL, "generate fallback class methods")
-    (OP_DL, "use dynamic dlopen/dlsym rather than static link")
-    (OP_EXPECTED, "use expected<> return rather than exception")
-    (OP_OPTIONAL, "use std::optional<> for nullable (string) result");
-  // clang-format on
-
-  po::positional_options_description p;
-  p.add("gir", -1);
+  std::vector<std::string> girdirs;
 
   // collect ignore files
   addsplit(ignore_files, fpath_ignore);
@@ -210,33 +273,61 @@ main(int argc, char *argv[])
   // suppress files
   addsplit(suppress_files, fpath_suppress);
   fpath_suppress.clear();
+  // GIR path
+  addsplit(girdirs, gir_path);
 
-  po::variables_map vm;
-  try {
-    po::store(
-        po::command_line_parser(argc, argv).options(desc).positional(p).run(),
-        vm);
-    po::notify(vm);
-  } catch (const po::error &) {
-    return die(desc);
+  { // basic command line processing
+    // assemble help description
+    auto tmpl = (R"|(
+{} [options] girs...
+
+Supported options and environment variables
+(specify 0 or 1 as variable value for a boolean switch):
+
+)|");
+    helpdesc = fmt::format(tmpl, argv[0]);
+    for (auto &entry : std::as_const(descs)) {
+      std::string var = entry.var;
+      var = !var.empty() ? fmt::format("[{}] ", var) : var;
+      helpdesc += fmt::format("  --{:<25}{}{}\n",
+          entry.opt + ' ' + entry.option.arg, var, entry.desc);
+    }
+    // simple command line processing
+    for (int i = 1; i < argc; ++i) {
+      std::string opt = argv[i];
+      if (opt == "-h" || opt == "--help")
+        return die(helpdesc);
+      if (opt.size() > 2 && opt.find("--") == 0) {
+        auto oi = descs_index.find(opt.substr(2));
+        if (oi != descs_index.end()) {
+          assert(oi->second);
+          auto &option = *oi->second;
+          assert(option.option.func);
+          char *nextarg = nullptr;
+          if (!option.option.arg.empty()) {
+            if (i + 1 >= argc) {
+              return die(helpdesc, opt + "; missing argument");
+            } else {
+              nextarg = argv[i + 1];
+              ++i;
+            }
+          }
+          logger(Log::LOG,
+              fmt::format("processing option {} {}", opt, wrap(nextarg)));
+          if (!option.option.func(nextarg))
+            return die(helpdesc, opt + "; invalid argument " + nextarg);
+        }
+      } else if (!opt.empty() && opt[0] == '-') {
+        return die(helpdesc, "unknown option " + opt);
+      } else {
+        girs.push_back(opt);
+      }
+    }
   }
-
-  if (vm.count(OP_HELP))
-    return die(desc);
 
   // level
   if (debug_level > 0)
     _loglevel = (Log)debug_level;
-
-  doclass |= vm.count(OP_CLASS);
-  dofullclass |= vm.count(OP_CLASS_FULL);
-  use_dl |= vm.count(OP_DL);
-  use_expected |= vm.count(OP_EXPECTED);
-  use_optional |= vm.count(OP_OPTIONAL);
-
-  std::vector<std::string> girdirs;
-  for (auto &&v : {gir_path, gir_path_op})
-    addsplit(girdirs, v);
 
   // system default
   {
@@ -264,6 +355,7 @@ main(int argc, char *argv[])
   // collect some more files
   addsplit(ignore_files, fpath_ignore);
   addsplit(suppress_files, fpath_suppress);
+  addsplit(girdirs, gir_path);
 
   // system default
 #ifdef DEFAULT_IGNORE_FILE
@@ -275,13 +367,13 @@ main(int argc, char *argv[])
 
   // sanity check
   if (output_dir.empty())
-    return die(desc, "missing output directory");
+    return die(helpdesc, "missing output directory");
   if (girs.empty())
-    return die(desc, "nothing to process");
+    return die(helpdesc, "nothing to process");
 
   // check for now
   if (girdirs.empty())
-    return die(desc, "empty search path");
+    return die(helpdesc, "empty search path");
 
   // at least the standard ignore file is required
   // or things will go wrong
@@ -291,7 +383,7 @@ main(int argc, char *argv[])
     cnt += fs::exists(f, ec);
 
   if (cnt == 0)
-    return die(desc, "required default ignore file location not specified");
+    return die(helpdesc, "required default ignore file location not specified");
 
   auto match_ignore = Matcher(ignore_files);
   auto match_suppress = Matcher(suppress_files);
