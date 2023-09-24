@@ -1668,7 +1668,10 @@ public:
       }
 
       auto &&def = process();
-      success = def.name.size() > 0;
+      // only trigger remove on callback as such has a top-level GIR entry
+      // whereas e.g. a method does not
+      // (and its name might conflict/match a top-level one)
+      success = success || (def.name.size() > 0);
 
       out << oss_decl.str() << std::endl;
       impl << oss_impl.str() << std::endl;
