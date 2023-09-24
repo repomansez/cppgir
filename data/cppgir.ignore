@@ -106,6 +106,9 @@ xlib:.*
 # also pretty low level, so let's sidestep altogether
 HarfBuzz:.*
 
+# likwise so for freetype2
+freetype2:.*
+
 # likewise filter out some related GtkX parts
 # (should be in a separate ns btw for good measure)
 Gtk:class:Plug
