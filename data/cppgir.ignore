@@ -118,6 +118,8 @@ Gtk:method:gtk_widget_path_iter_add_qclass
 # missing in summary header gtk-a11y.h
 Gtk:class:HeaderBarAccessible
 Gtk:class:FileChooserWidgetAccessible
+# generated dbus sekeleton parts made it into GIR but otherwise missing
+Gtk:record:_MountOperation.*
 
 # signal emission method wrappers
 # undocumented; and should not be wrapped either
