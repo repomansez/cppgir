@@ -22,7 +22,6 @@ static std::set<std::string> reserved{"alignas", "alignof", "and", "and_eq",
 std::string
 unreserve(const std::string &s, bool force)
 {
-  fmt::format("{}", 2);
   auto res(s);
   if (!s.empty() && isdigit(s[0]))
     res.insert(res.begin(), '_');
