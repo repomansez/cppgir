@@ -244,7 +244,7 @@ endif ()
 
 add_custom_command(OUTPUT ${GENERATED_DIR}
     COMMENT "Generating wrapper code for: ${EXAMPLE_NS}"
-    DEPENDS cppgir
+    DEPENDS cppgir ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE} ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
     COMMAND cppgir --class --class-full --optional
         --ignore ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
         ${GENERATED_ARGS} --output ${GENERATED_DIR} ${EXAMPLE_NS}
