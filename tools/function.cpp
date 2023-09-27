@@ -1537,6 +1537,7 @@ public:
         make_function(options, def, name);
     }
 
+    // NOTE explicit move because of subtype
     return std::move(def);
   }
 
