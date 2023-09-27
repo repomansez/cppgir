@@ -1385,11 +1385,6 @@ public:
       nsh << "#define GI_EXPECTED 1" << std::endl;
       nsh << "#endif" << std::endl;
     }
-    if (ctx.options.optional) {
-      nsh << "#ifndef GI_OPTIONAL" << std::endl;
-      nsh << "#define GI_OPTIONAL 1" << std::endl;
-      nsh << "#endif" << std::endl;
-    }
     nsh << make_include("gi/gi.hpp", false) << std::endl;
     nsh << std::endl;
     // include gi deps

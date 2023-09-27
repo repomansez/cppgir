@@ -769,11 +769,7 @@ public:
         auto tmpvar = "_temp_ret";
         def.ret_format = fmt::format("auto {} = {{}}", tmpvar);
         def.cpp_outputs.push_back({cpp_ret,
-            fmt::format(
-                make_wrap_format(tinfo, transfer,
-                    ctx.options.optional && pinfo.nullable && func.lib_symbol,
-                    cpp_ret),
-                tmpvar)});
+            fmt::format(make_wrap_format(tinfo, transfer, cpp_ret), tmpvar)});
       }
       return false;
     }
@@ -886,11 +882,8 @@ public:
     auto call = std::string("&") + outvar;
     def.c_call[param_no] =
         optional ? fmt::format("{} ? {} : nullptr", pname, call) : call;
-    auto wrapf = fmt::format(
-        make_wrap_format(otinfo, transfer,
-            ctx.options.optional && pinfo.nullable && func.lib_symbol,
-            paramtype),
-        outvar);
+    auto wrapf =
+        fmt::format(make_wrap_format(otinfo, transfer, paramtype), outvar);
     // assign post call or return
     if (as_param) {
       auto guard = optional ? fmt::format("if ({}) ", pname) : EMPTY;

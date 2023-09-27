@@ -4,14 +4,6 @@
 #include "base.hpp"
 #include "string.hpp"
 
-#if GI_OPTIONAL
-#if __cplusplus >= 201703L
-#define GI_OPTIONAL_STRING 1
-#define GI_OPTIONAL_CONTAINER 1
-#include <optional>
-#endif
-#endif
-
 namespace gi
 {
 // object/wrapper conversion

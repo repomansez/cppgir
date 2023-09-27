@@ -189,7 +189,7 @@ GeneratorBase::check_suppression(const std::string &ns, const std::string &kind,
 
 std::string
 GeneratorBase::make_wrap_format(const ArgInfo &info,
-    const std::string &transfer, bool /*nullable*/, const std::string &outtype)
+    const std::string &transfer, const std::string &outtype)
 {
   std::string fmts;
   auto format = "{}";
