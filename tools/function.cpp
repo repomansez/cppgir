@@ -1,7 +1,6 @@
 #include "function.hpp"
 
 #include <boost/algorithm/string/join.hpp>
-#include <boost/format.hpp>
 
 #include <fmt/format.h>
 
@@ -985,9 +984,9 @@ public:
       std::replace(decl_name.begin(), decl_name.end(), '-', '_');
       auto ret = fmt::format("gi::signal_proxy<{}({})>", cpp_ret,
           boost::algorithm::join(cpp_decls, ", "));
-      oss_decl << boost::format(
-                      "%1% signal_%2%()\n{ return %1% (*this, \"%3%\"); }") %
-                      ret % decl_name % name
+      oss_decl << fmt::format(
+                      "{0} signal_{1}()\n{{ return {0} (*this, \"{2}\"); }}",
+                      ret, decl_name, name)
                << std::endl;
     } else if (kind != EL_CALLBACK) {
       auto make_sig = [&](bool impl) {
