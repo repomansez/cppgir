@@ -27,6 +27,7 @@ endif()
 ## OPTIONS ##
 option(BUILD_DOC "build documentation" ON)
 option(BUILD_EXAMPLES "build examples" ON)
+option(BUILD_EMBED_IGNORE "embed default ignore" OFF)
 option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
 option(EXAMPLES_DL "use dynamic symbol load in examples" OFF)
 option(INTERNAL_EXPECTED "use internal expected-lite" ON)
@@ -73,10 +74,13 @@ endif()
 # required ignore file
 set(GI_IGNORE_FILE_DIR data)
 set(GI_IGNORE_FILE cppgir.ignore)
+file(READ data/cppgir.ignore CPPGIR_IGNORE)
 if (UNIX)
     set(GI_IGNORE_FILE_PLATFORM cppgir_unix.ignore)
+    file(READ data/cppgir_unix.ignore CPPGIR_UNIX_IGNORE)
 else ()
     set(GI_IGNORE_FILE_PLATFORM cppgir_win.ignore)
+    file(READ data/cppgir_win.ignore CPPGIR_WIN_IGNORE)
 endif ()
 set(GI_IGNORE_FILE_INSTALL_DIR ${CMAKE_INSTALL_FULL_DATADIR}/${PROJECT_NAME})
 
@@ -92,8 +96,16 @@ add_executable(cppgir tools/cppgir.cpp
     tools/common.hpp)
 target_compile_definitions(cppgir PRIVATE
     -DDEFAULT_GIRPATH=${GI_DEFAULT_GIRPATH})
-target_compile_definitions(cppgir PRIVATE
-    -DDEFAULT_IGNORE_FILE=${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE_PLATFORM})
+if (BUILD_EMBED_IGNORE)
+    # generate embedded ignore data
+    configure_file(tools/ignore.hpp.in tools/ignore.hpp @ONLY)
+    target_include_directories(cppgir PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/tools)
+    set(GENERATED_IGNORE "")
+else()
+    target_compile_definitions(cppgir PRIVATE
+        -DDEFAULT_IGNORE_FILE=${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE_PLATFORM})
+    set(GENERATED_IGNORE --ignore ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM})
+endif()
 if (USE_FMTLIB)
     target_link_libraries(cppgir ${FORMAT_LIBRARIES})
     set_property(TARGET cppgir PROPERTY CXX_STANDARD 17)
@@ -278,7 +290,7 @@ add_custom_command(OUTPUT ${GENERATED_DIR}
     COMMENT "Generating wrapper code for: ${EXAMPLE_NS}"
     DEPENDS cppgir ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE} ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
     COMMAND cppgir --class --class-full --optional
-        --ignore ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
+        ${GENERATED_IGNORE}
         ${GENERATED_ARGS} --output ${GENERATED_DIR} ${EXAMPLE_NS}
     COMMAND cmake -E touch_nocreate ${GENERATED_DIR}
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR})
@@ -345,8 +357,10 @@ install(FILES "${PKG_CONFIG}"
     DESTINATION "${PKG_CONFIG_INSTALL_DIR}")
 
 # ignore file
-install(FILES ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE} ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
-    DESTINATION ${GI_IGNORE_FILE_INSTALL_DIR})
+if (NOT BUILD_EMBED_IGNORE)
+    install(FILES ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE} ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
+        DESTINATION ${GI_IGNORE_FILE_INSTALL_DIR})
+endif()
 
 # cmake EXPORTS
 set(CONFIG_PACKAGE_LOCATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME})

@@ -63,6 +63,8 @@ concepts used in the following descriptions.
   As such, a great many calls might then fail at runtime.  So, if combined
   with `--expected` all those calls will use the above error return type.
 
+* `--dump-ignore`:
+  (only if compiled with embedded ignore) Dumps embedded ignore data.
 
 ## BACKGROUND
 

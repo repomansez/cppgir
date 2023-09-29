@@ -36,7 +36,7 @@ With all that in place, the usual steps apply, so e.g.
 The installed components consist of:
 
 * the code generator executable
-* default ignore file
+* (if not embedded by build option) default ignore files
 * common headers required by the generated code and default overrides
 
 The latter is needed when using the generated code, the former only

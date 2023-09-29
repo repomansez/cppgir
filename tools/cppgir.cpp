@@ -15,6 +15,15 @@
 #define GI_STRINGIFY(macro_or_string) GI_STRINGIFY_ARG(macro_or_string)
 #define GI_STRINGIFY_ARG(contents) #contents
 
+#ifndef DEFAULT_IGNORE_FILE
+// embed ignore data
+#include "ignore.hpp"
+static std::string GI_DEFAULT_IGNORE;
+#else
+static const char *GI_DATA_IGNORE = "";
+static std::string GI_DEFAULT_IGNORE{GI_STRINGIFY(DEFAULT_IGNORE_FILE)};
+#endif
+
 Log _loglevel = Log::WARNING;
 
 class Generator
@@ -211,6 +220,7 @@ main(int argc, char *argv[])
   bool use_dl{};
   bool use_expected{};
   bool use_optional{};
+  bool dump_ignore{};
   std::string gir_path;
 
   std::string helpdesc;
@@ -245,6 +255,12 @@ main(int argc, char *argv[])
           "use std::optional<> for nullable (string) result",
           make_parser(&use_optional)},
   };
+
+  // optionally dump embedded ignore
+  if (*GI_DATA_IGNORE) {
+    descs.push_back({"dump-ignore", "", "dump embedded ignore data",
+        make_parser(&dump_ignore)});
+  }
 
   std::map<std::string, OptionData *> descs_index;
 
@@ -292,6 +308,11 @@ Supported options and environment variables
       helpdesc += fmt::format("  --{:<25}{}{}\n",
           entry.opt + ' ' + entry.option.arg, var, entry.desc);
     }
+    if (!GI_DEFAULT_IGNORE.empty()) {
+      helpdesc +=
+          fmt::format("\nDefault ignore files:\n{}\n", GI_DEFAULT_IGNORE);
+    }
+
     // simple command line processing
     for (int i = 1; i < argc; ++i) {
       std::string opt = argv[i];
@@ -323,6 +344,11 @@ Supported options and environment variables
         girs.push_back(opt);
       }
     }
+  }
+
+  if (dump_ignore) {
+    std::cout << GI_DATA_IGNORE << std::endl;
+    return 0;
   }
 
   // level
@@ -358,9 +384,8 @@ Supported options and environment variables
   addsplit(girdirs, gir_path);
 
   // system default
-#ifdef DEFAULT_IGNORE_FILE
-  addsplit(ignore_files, GI_STRINGIFY(DEFAULT_IGNORE_FILE));
-#endif
+  if (!GI_DEFAULT_IGNORE.empty())
+    addsplit(ignore_files, GI_DEFAULT_IGNORE);
 
   // collect girs to process
   addsplit(girs, gir_top);
@@ -382,10 +407,10 @@ Supported options and environment variables
   for (auto &f : ignore_files)
     cnt += fs::exists(f, ec);
 
-  if (cnt == 0)
+  if (cnt == 0 && !GI_DEFAULT_IGNORE.empty())
     return die(helpdesc, "required default ignore file location not specified");
 
-  auto match_ignore = Matcher(ignore_files);
+  auto match_ignore = Matcher(ignore_files, GI_DATA_IGNORE);
   auto match_suppress = Matcher(suppress_files);
 
   // now let's start

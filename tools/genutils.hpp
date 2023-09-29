@@ -5,6 +5,7 @@
 
 #include <fstream>
 #include <regex>
+#include <set>
 #include <string>
 
 class skip : public std::runtime_error
@@ -107,23 +108,33 @@ class Matcher
   }
 
 public:
-  Matcher(const std::vector<std::string> &paths)
+  Matcher(
+      const std::vector<std::string> &paths, const std::string &patterns = {})
   {
-    std::string lpatterns;
+    std::set<std::string> lines;
     for (auto &fpath : paths) {
       if (fpath.size()) {
         std::ifstream input(fpath);
-        auto lines = readfile(input);
-        int count = 0;
-        for (auto &&l : lines) {
-          if (!l.empty() && l[0] != '#') {
-            ++count;
-            // combine all expressions into 1 expression
-            // so we only need to call once to check for matching
-            lpatterns += (lpatterns.size() ? "|" : "") + l;
-          }
-        }
-        logger(Log::DEBUG, "read {} patterns from {}", count, fpath);
+        auto flines = readfile(input);
+        logger(Log::DEBUG, "read {} lines from {}", flines.size(), fpath);
+        std::copy(
+            flines.begin(), flines.end(), std::inserter(lines, lines.begin()));
+      }
+    }
+    if (patterns.size()) {
+      std::istringstream iss(patterns);
+      auto flines = readfile(iss);
+      logger(Log::DEBUG, "read {} data lines", flines.size());
+      std::copy(
+          flines.begin(), flines.end(), std::inserter(lines, lines.begin()));
+    }
+
+    std::string lpatterns;
+    for (auto &&l : lines) {
+      if (!l.empty() && l[0] != '#') {
+        // combine all expressions into 1 expression
+        // so we only need to call once to check for matching
+        lpatterns += (lpatterns.size() ? "|" : "") + l;
       }
     }
     if (lpatterns.size())
