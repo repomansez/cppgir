@@ -30,17 +30,45 @@ option(BUILD_EXAMPLES "build examples" ON)
 option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
 option(EXAMPLES_DL "use dynamic symbol load in examples" OFF)
 option(INTERNAL_EXPECTED "use internal expected-lite" ON)
+set(BUILD_FMT AUTO CACHE STRING "format library")
+set_property(CACHE BUILD_FMT PROPERTY STRINGS AUTO FMTLIB STDFORMAT)
 
 ## CONTENT ##
 
 find_package(Boost 1.58 REQUIRED)
 
+# check fmtlib
 find_path(FORMAT_INCLUDE_DIRS fmt/format.h)
 find_library(FORMAT_LIBRARIES fmt)
 if (${FORMAT_INCLUDE_DIRS} STREQUAL "FORMAT_INCLUDE_DIRS-NOTFOUND" OR
     ${FORMAT_LIBRARIES} STREQUAL "FORMAT_LIBRARIES-NOTFOUND")
-    message (FATAL_ERROR "fmtlib.net format library not found")
-endif ()
+    set(HAVE_FMTLIB OFF)
+else()
+    set(HAVE_FMTLIB ON)
+endif()
+message(STATUS "fmtlib available status: ${HAVE_FMTLIB}")
+# check C++20 format
+try_compile(HAVE_STDFORMAT ${CMAKE_BINARY_DIR}
+    SOURCES ${CMAKE_CURRENT_LIST_DIR}/cmake/cpp20_format.cpp
+    CXX_STANDARD 20)
+message(STATUS "std::format available status: ${HAVE_STDFORMAT}")
+
+# check and decide on which fmt to use
+set(USE_FMTLIB NONE)
+if (BUILD_FMT STREQUAL "AUTO")
+    if (HAVE_FMTLIB)
+        set(USE_FMTLIB ON)
+    elseif (HAVE_STDFORMAT)
+        set(USE_FMTLIB OFF)
+    endif()
+elseif(BUILD_FMT STREQUAL "FMTLIB" AND HAVE_FMTLIB)
+    set(USE_FMTLIB ON)
+elseif(BUILD_FMT STREQUAL "STDFORMAT" AND HAVE_STDFORMAT)
+    set(USE_FMTLIB OFF)
+endif()
+if (USE_FMTLIB STREQUAL "NONE")
+    message (FATAL_ERROR "no format library found")
+endif()
 
 # required ignore file
 set(GI_IGNORE_FILE_DIR data)
@@ -66,8 +94,12 @@ target_compile_definitions(cppgir PRIVATE
     -DDEFAULT_GIRPATH=${GI_DEFAULT_GIRPATH})
 target_compile_definitions(cppgir PRIVATE
     -DDEFAULT_IGNORE_FILE=${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE}:${GI_IGNORE_FILE_INSTALL_DIR}/${GI_IGNORE_FILE_PLATFORM})
-target_link_libraries(cppgir ${FORMAT_LIBRARIES})
-set_property(TARGET cppgir PROPERTY CXX_STANDARD 17)
+if (USE_FMTLIB)
+    target_link_libraries(cppgir ${FORMAT_LIBRARIES})
+    set_property(TARGET cppgir PROPERTY CXX_STANDARD 17)
+else()
+    set_property(TARGET cppgir PROPERTY CXX_STANDARD 20)
+endif()
 add_executable(CppGir::cppgir ALIAS cppgir)
 
 add_library(gi INTERFACE)

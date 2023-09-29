@@ -2,8 +2,6 @@
 
 #include <boost/algorithm/string/join.hpp>
 
-#include <fmt/format.h>
-
 #include <map>
 
 namespace

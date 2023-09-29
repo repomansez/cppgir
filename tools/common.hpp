@@ -4,7 +4,7 @@
 #include <iostream>
 #include <string>
 
-#include <fmt/format.h>
+#include "format.hpp"
 
 namespace
 {

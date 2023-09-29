@@ -13,7 +13,8 @@ C headers and libraries that are being wrapped).
 ## Installation
 
 Building the code generator is based on [CMake](https://cmake.org) and requires
-Boost and [fmtlib](http://fmtlib.net/).  While it obviously depends on distribution,
+Boost and either [fmtlib](http://fmtlib.net/) or a C++20 std library with format
+support (e.g. gcc 13+).  While it obviously depends on distribution,
 these may be typically be obtained by installing following packages;
 
     libfmt-dev libboost-dev
