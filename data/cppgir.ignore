@@ -5,17 +5,17 @@
 .*_ref_sink
 
 # GLib
-GLib:.*:.*LOG_DOMAIN
+GLib:constant:LOG_DOMAIN
 GLib:record:Error
 # deprecated
-GLib:.*:g_assert_warning
-GLib:.*:g_slice_.et_config
-GLib:.*:g_variant_get_gtype
+GLib:function:g_assert_warning
+GLib:function:g_slice_.et_config
+GLib:function:g_variant_get_gtype
 # too tricky with generic signature
-GLib:.*:g_source_set_callback.*
+GLib:method:g_source_set_callback.*
 # annotation problem
-GLib:.*:.*g_strv_contains.*
-GLib:.*:g_unichar_to_utf8
+GLib:function:g_strv_contains.*
+GLib:function:g_unichar_to_utf8
 # not needed; cause trouble otherwise
 #GLib:record:ByteArray
 #GLib:record:Bytes
@@ -30,7 +30,7 @@ GLib:VariantType:string_scan
 # conditional constants
 GLib:constant:macro__has_attribute.*
 GLib:constant:.*GETTEXT_DOMAIN
-GLib:constant:.*WIN32.*
+GLib:constant:WIN32.*
 # not defined for C++ compiler
 GLib:constant:.*C_STD_VERSION*
 
@@ -42,10 +42,10 @@ GObject:record:ValueArray
 # GIO
 # deprecated
 Gio:interface:DesktopAppInfoLookup
-Gio:.*:g_notification_set_urgent
-Gio:.*:g_settings_list_keys
+Gio:method:g_notification_set_urgent
+Gio:method:g_settings_list_keys
 # annotation problem
-Gio:virtual-method:.*ask_question
+Gio:virtual-method:ask_question
 # not covered by header includes
 Gio:function:g_networking_init
 # external plugin module API
@@ -53,8 +53,8 @@ Gio:method:g_io_module_(load|unload)
 Gio:function:g_io_module_query
 
 # Gst
-Gst:.*:.*ERROR_SYSTEM
-Gst:.*:.*DebugFuncPtr
+Gst:constant:ERROR_SYSTEM
+Gst:callback:DebugFuncPtr
 # GstBase
 # actually macros, but with gtk-doc comment
 GstBase:method:gst_byte_writer_put_buffer
