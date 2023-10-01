@@ -9,6 +9,7 @@ namespace
 
 const int INDEX_RETURN{-5};
 const int INDEX_INSTANCE{-1};
+const int INDEX_ERROR{100};
 const std::string MOVE = "std::move";
 
 struct FunctionGenerator : public GeneratorBase
@@ -1333,8 +1334,6 @@ public:
       oss_decl << "// signal " << name << std::endl;
     }
 
-    // special index where no real parameter is expected
-    const int INDEX_USER = std::numeric_limits<int>::max() / 2;
     // name for error return parameter
     const static std::string ERROR_PARAM = "_error";
 
@@ -1379,7 +1378,7 @@ public:
         }
         // also consider optional GError
         if (func.throws) {
-          const int LAST = 100;
+          const int LAST = INDEX_ERROR;
           const std::string evar = "error_";
           auto &p = def.cpp_decl[LAST] = "::GError **" + evar;
           def.c_call[LAST] = evar;
@@ -1551,8 +1550,8 @@ public:
           // process non-nullable to make sure there is no signature
           // ambiguity
           try {
-            process_param_out(INDEX_USER, err, options, def, false);
-            def.transfers[INDEX_USER] = err.transfer;
+            process_param_out(INDEX_ERROR, err, options, def, false);
+            def.transfers[INDEX_ERROR] = err.transfer;
           } catch (const skip &ex) {
             handle_skip(ex);
           }
