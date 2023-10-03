@@ -1,6 +1,7 @@
 #include "function.hpp"
 
 #include <boost/algorithm/string/join.hpp>
+#include <boost/range/iterator.hpp>
 
 #include <map>
 
@@ -9,6 +10,7 @@ namespace
 
 const int INDEX_RETURN{-5};
 const int INDEX_INSTANCE{-1};
+const int INDEX_CF{150};
 const int INDEX_ERROR{100};
 const std::string MOVE = "std::move";
 
@@ -932,12 +934,16 @@ public:
       logger(Log::LOG, "call fragment for parameter {} already specified",
           param_no);
       return false;
-    } else if (kind != EL_CALLBACK && kind != EL_SIGNAL &&
+    } else if (((kind != EL_CALLBACK && kind != EL_SIGNAL) ||
+                   (pinfo.closure < 0)) &&
                referenced.count(param_no)) {
       /* managing parameter might come later, so skip this one for now
        * if a call has to be emitted
        * (also; user_data closure in callback can reference itself,
-       * and that has to be discovered below */
+       * and that has to be discovered below
+       * userdata parameter also has to be processed below in callback case
+       * (to insert proper callexp)
+       */
       logger(Log::LOG, "parameter {} referenced elsewhere", param_no);
       return false;
     }
@@ -1032,9 +1038,17 @@ public:
                       "{0} signal_{1}()\n{{ return {0} (*this, \"{2}\"); }}",
                       ret, decl_name, name)
                << std::endl;
-    } else if (kind != EL_CALLBACK) {
+    } else {
+      // internal namespace for callforward helper parts to avoid clutter
+      NamespaceGuard nsg_decl(oss_decl);
+      NamespaceGuard nsg_impl(oss_impl);
+      if (kind == EL_CALLBACK) {
+        nsg_decl.push(GI_NS_INTERNAL, false);
+        nsg_impl.push(GI_NS_INTERNAL, false);
+      }
       auto make_sig = [&](bool impl) {
         bool vm = kind == EL_VIRTUAL_METHOD;
+        auto funcsuffix = kind == EL_CALLBACK ? "_CF" : "";
         auto prefix =
             impl
                 ? EMPTY
@@ -1047,8 +1061,9 @@ public:
         // virtual method might throw in addition to error parameter
         auto sig =
             prefix +
-            fmt::format("{} {}{} ({}){}{}{}", cpp_ret, klprefix,
-                unreserve(fname, vm), boost::algorithm::join(cpp_decl, ", "),
+            fmt::format("{} {}{}{} ({}){}{}{}", cpp_ret, klprefix,
+                unreserve(fname, vm), funcsuffix,
+                boost::algorithm::join(cpp_decl, ", "),
                 (const_method ? " const" : ""),
                 (((options.except == opt_except::THROW) || (vm && func.throws))
                         ? ""
@@ -1058,6 +1073,8 @@ public:
         static const std::regex re_defaultv(" =[^,)]*", std::regex::optimize);
         return impl ? std::regex_replace(sig, re_defaultv, "") : sig;
       };
+      if (!def.cf_ctype.empty())
+        oss_decl << def.cf_ctype << ';' << std::endl;
       oss_decl << make_sig(false) << ";" << std::endl;
       oss_impl << make_sig(true) << std::endl;
       // transform to list for joining
@@ -1132,15 +1149,21 @@ public:
       if (returns.size())
         oss_impl << indent << returns << std::endl;
       oss_impl << "}" << std::endl;
-    } else { // callback
+    }
+    if (kind == EL_CALLBACK) { // callback
       // NOTE limited container support at present
       // argument transfers; return type to start with
       std::vector<std::string> transfers;
       for (auto &&t : def.transfers)
         transfers.emplace_back(get_transfer_parameter(t.second, true));
+      // discard expected trailing callforward parameters in regular declaration
+      // (return value also specified in transfers)
+      assert(def.transfers.size() + (2 - 1) == cpp_decl.size());
+      auto cpp_decls = boost::make_iterator_range(
+          cpp_decl.begin(), cpp_decl.begin() + def.transfers.size() - 1);
       oss_decl << fmt::format("typedef {}callback<{}({}), {}> {}",
                       GI_NS_DETAIL_SCOPED, cpp_ret,
-                      boost::algorithm::join(cpp_decl, ", "),
+                      boost::algorithm::join(cpp_decls, ", "),
                       boost::algorithm::join(transfers, ", "), unreserve(name))
                << ";" << std::endl;
     }
@@ -1398,11 +1421,11 @@ public:
             "detail::load_symbol(internal::_libs(), {})", symbol_name);
       }
 
-      {
+      if (kind != EL_CALLBACK) {
         // enforce deduced function signature by cast
         // i.e. type cast to deduced function type
-        std::string call_wrap_t = "call_wrap_t";
-        std::string call_wrap_v = "call_wrap_v";
+        static const std::string call_wrap_t = "call_wrap_t";
+        static const std::string call_wrap_v = "call_wrap_v";
         def.pre_call.push_back(make_declaration(
             true, call_wrap_t, fallback ? sig_ctype : sig_ptype));
         def.pre_call.push_back(fmt::format("{} {} = ({}) {}", call_wrap_t,
@@ -1517,6 +1540,25 @@ public:
           auto &pinfo = it->second;
           p.second = fmt::format("({}) ({})", pinfo.ptype, p.second);
         }
+      }
+
+      // callback/callforward; add additional call/userdata parameters
+      if (kind == EL_CALLBACK && found_user_data >= 0 &&
+          paraminfo.count(found_user_data)) {
+        // need a type for the C function to call
+        auto cfc = unreserve(func.name) + "_CF_CType";
+        def.cf_ctype =
+            make_declaration(true, cfc, fallback ? sig_ctype : sig_ptype);
+        // which is specified in an extra paramater
+        static const std::string param_func = "_call";
+        def.cpp_decl[INDEX_CF] = fmt::format("{} {}", cfc, param_func);
+        // userdata also given in parameter; re-use original parameter name
+        // (which should have been used in regular in parameter processing)
+        def.cpp_decl[INDEX_CF + 1] =
+            fmt::format("gpointer {}", paraminfo.at(found_user_data).name);
+        // call supplied function
+        def.c_callee = param_func;
+        // def.c_call userdata part should have been arranged as usual
       }
 
       // if marked throws, GError argument is not mentioned in argument list

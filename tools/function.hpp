@@ -81,6 +81,11 @@ struct FunctionDefinition
   std::string c_callee;
   // format with single placeholder for call (constructed based on all above)
   std::string ret_format;
+  // parts used for callforward generation of callback type
+  // (callforward = C++ signature which then calls a C function)
+  // (callback = C signature which then calls a C++ function)
+  // typedef of C function to call
+  std::string cf_ctype;
 };
 
 FunctionDefinition process_element_function(GeneratorContext &_ctx,

@@ -602,9 +602,6 @@ private:
     out_decl << std::endl;
 
     // put into inner namespace to avoid name clash
-    const std::string GI_NS_INTERNAL("internal");
-    const std::string GI_NS_IMPL("impl");
-
     // declaration part
     NamespaceGuard ns_decl(out_decl);
     ns_decl.push(ns);
@@ -1292,6 +1289,7 @@ public:
     auto h_flags = "_flags.hpp";
     auto h_constants = "_constants.hpp";
     auto h_callbacks = "_callbacks.hpp";
+    auto h_callbacks_impl = "_callbacks_impl.hpp";
     auto h_functions = "_functions.hpp";
     auto h_functions_impl = "_functions_impl.hpp";
 
@@ -1299,6 +1297,7 @@ public:
     File flags(ns, h_flags, false);
     File constants(ns, h_constants);
     File callbacks(ns, h_callbacks);
+    File callbacks_impl(ns, h_callbacks_impl);
     File functions(ns, h_functions);
     File functions_impl(ns, h_functions_impl);
 
@@ -1336,7 +1335,7 @@ public:
       auto &el = n.first;
       if (el == EL_CALLBACK && visit_ok(n)) {
         std::ostringstream null;
-        process_element_function(n, cb_decl, null, "", "", cb_deps);
+        process_element_function(n, cb_decl, callbacks_impl, "", "", cb_deps);
       }
     };
     process_entries(tree_, proc_pass_callbacks);
@@ -1465,6 +1464,7 @@ public:
     for (auto &h : includes)
       nsh_impl << make_include(h.second, true) << std::endl;
     nsh_impl << std::endl;
+    nsh_impl << make_include(h_callbacks_impl, true) << std::endl;
     nsh_impl << make_include(h_functions_impl, true) << std::endl;
     nsh_impl << std::endl;
     // likewise for override/supplement implementation
