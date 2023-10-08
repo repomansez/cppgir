@@ -1633,6 +1633,30 @@ typedef detail::callback<int(int, float), transfer_none_t,
 void
 test_callback()
 {
+  { // argument selection helper
+    auto f = [](int a, int b) { return a - b; };
+    using Y = detail::args_index<1, 0>;
+    auto rr = detail::apply_with_args<Y>(f, 7, 3, 5);
+    assert(rr == -4);
+  }
+  {
+    const char *t = "";
+    auto f = [](const char *s) -> decltype(auto) { return *s; };
+    static_assert(std::is_reference<decltype(f(t))>::value, "");
+    using Y = detail::args_index<0>;
+    auto &rr = detail::apply_with_args<Y>(f, t);
+    assert(&rr == t);
+  }
+  {
+    using T = typename detail::arg_traits<transfer_none_t>::transfer_type;
+    static_assert(std::is_same<transfer_none_t, T>::value, "");
+    static_assert(detail::is_simple_cb<std::tuple<transfer_none_t>>::value, "");
+    using TC = std::tuple<
+        detail::arg_info<transfer_full_t, false, void, detail::args_index<0>>,
+        detail::arg_info<transfer_full_t, false, void, detail::args_index<1>>>;
+    static_assert(!detail::is_simple_cb<TC>::value, "");
+  }
+
   { // exception helpers
     detail::report_exception<true>(std::runtime_error("fail"), 5, nullptr);
     detail::report_exception(
@@ -1706,6 +1730,106 @@ test_callback()
   assert(ob == w2.gobj_());
   assert(refcount(ob) == 2);
   g_object_unref(ob);
+
+  // extended case
+  {
+    using CLocalCallback_CF_CType = int (*)(int, gpointer);
+    struct CLocalCallback_CF_Trait
+    {
+      using handler_cb_type = CLocalCallback_CF_CType;
+      static auto handler(int x, handler_cb_type cb, gpointer ud)
+      {
+        return cb(x, ud);
+      };
+    };
+    using CppLocalCallback = detail::callback<int(int), transfer_none_t,
+        std::tuple<transfer_none_t>>;
+    int xx = 0;
+    auto nx = [&](GBoxedExample /*b*/, Derived &ob, CppEnum *e, int x,
+                  CppLocalCallback cb, GLib::Error * /*error*/) {
+      ++calls;
+      xx = x;
+      ob = w2;
+      if (e)
+        *e = CppEnum::VALUE_1;
+      auto r = cb(x);
+      // supplied cb below is identity function
+      assert(r == x);
+      return w;
+    };
+    detail::transform_callback_wrapper<Derived(GBoxedExample, Derived &,
+                                           CppEnum *, int, CppLocalCallback,
+                                           GLib::Error *),
+        CDerived *(GBExample *, CDerived **, CEnum *, int,
+            CLocalCallback_CF_CType, gpointer,
+            ::GError **)>::with_transfer<false, transfer_none_t,
+        detail::arg_info<transfer_full_t, false, void, detail::args_index<0>>,
+        detail::arg_info<transfer_none_t, false, void, detail::args_index<1>>,
+        detail::arg_info<transfer_full_t, false, void, detail::args_index<2>>,
+        detail::arg_info<transfer_full_t, false, void, detail::args_index<3>>,
+        detail::arg_info<transfer_full_t, false, CLocalCallback_CF_Trait,
+            detail::args_index<4, 5>>,
+        detail::arg_info<transfer_full_t, false, void, detail::args_index<6>>>
+        zx{nx};
+    CDerived *obx{};
+    CEnum ex{};
+    auto cb = [](int v, gpointer ud) {
+      if (ud)
+        *(int *)(ud) = v;
+      return v;
+    };
+    int oi = 0;
+    auto r = zx.wrapper(
+        gi_cpp_gbexample_new(), &obx, &ex, 5, cb, (gpointer)&oi, nullptr, &zx);
+    // cpp callback should have been called
+    assert(calls == 4);
+    assert(xx == 5);
+    assert(r == w.gobj_());
+    assert(obx != nullptr);
+    assert(obx == w2.gobj_());
+    assert(e == CEnum::ENUM_VALUE_1);
+    // which in turn should have called the supplied callback
+    assert(oi == 5);
+    //
+    // void return case, and sized array out
+    char *sx{};
+    gpointer vbx{};
+    const int V = 56;
+    int *a_data{};
+    int a_size = 0;
+    using TestColType = gi::Collection<gi::DSpan, int, transfer_full_t>;
+    auto nnx = [&](gi::cstring_v &s, gpointer &vb, CppLocalCallback cb,
+                   TestColType &d) {
+      ++calls;
+      s = str;
+      vb = str;
+      auto r = cb(V);
+      // supplied cb below is identity function
+      assert(r == V);
+      d.push_back(4);
+    };
+    detail::transform_callback_wrapper<void(gi::cstring_v & s, gpointer & vb,
+                                           CppLocalCallback, TestColType &),
+        void(char **, gpointer *, CLocalCallback_CF_CType, gpointer, int **,
+            int *)>::with_transfer<false, transfer_full_t,
+        detail::arg_info<transfer_none_t, false, void, detail::args_index<0>>,
+        detail::arg_info<transfer_none_t, false, void, detail::args_index<1>>,
+        detail::arg_info<transfer_full_t, false, CLocalCallback_CF_Trait,
+            detail::args_index<2, 3>>,
+        detail::arg_info<transfer_full_t, false, void,
+            detail::args_index<4, 5>>>
+        zzx{nnx};
+    zzx.wrapper(&sx, &vbx, cb, (gpointer)&oi, &a_data, &a_size, &zzx);
+    assert(calls == 5);
+    assert(sx == str);
+    assert(vbx == str);
+    // cpp callback should have been called
+    assert(oi == V);
+    // handle returned array
+    assert(a_size == 1);
+    assert(*a_data == 4);
+    g_free(a_data);
+  }
 
   { // compilation checks
     const CppCallback cppcb(l);

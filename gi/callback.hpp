@@ -6,6 +6,7 @@
 #include "wrap.hpp"
 
 #include <functional>
+#include <tuple>
 
 namespace gi
 {
@@ -157,25 +158,134 @@ unconst(const char *t)
   return (char *)t;
 }
 
+// helper types to provide additional argument info beyond Transfer
+template<std::size_t... index>
+struct args_index
+{
+  static constexpr auto value = std::make_tuple(index...);
+  using value_type = decltype(value);
+};
+
+template<typename Transfer, bool _inout, typename CustomTraits = void,
+    typename ArgsIndex = args_index<>>
+struct arg_info
+{
+  using transfer_type = Transfer;
+  static constexpr bool inout = _inout;
+  // tuple of index; used to selects the C arguments (to assemble C++ argument)
+  using args_type = ArgsIndex;
+  // additional info as used by corresponding cb_arg_handler
+  using custom_type = CustomTraits;
+};
+
+// access above info by forwarding types
+template<typename T, typename Enable = void>
+struct arg_traits
+{
+  using transfer_type = typename T::transfer_type;
+  static constexpr bool inout = T::inout;
+  using args_type = typename T::args_type;
+  using custom_type = typename T::custom_type;
+};
+
+// legacy case; only transfer type
+template<typename T>
+struct arg_traits<T,
+    typename std::enable_if<std::is_base_of<transfer_t, T>::value>::type>
+{
+  using transfer_type = T;
+  static constexpr bool inout = false;
+  using args_type = args_index<>;
+  using custom_type = void;
+};
+
+// IndexTuple is essentially an args_index<...>
+template<typename IndexTuple, std::size_t... Index, typename F,
+    typename ArgTuple>
+decltype(auto)
+apply_with_args(std::index_sequence<Index...>, F &&f, ArgTuple &&args)
+{
+  return f(std::get<std::get<Index>(IndexTuple::value)>(args)...);
+}
+
+template<typename IndexTuple, typename F, typename... Args>
+decltype(auto)
+apply_with_args(F &&f, Args &&...args)
+{
+  return apply_with_args<IndexTuple>(
+      std::make_index_sequence<
+          std::tuple_size<typename IndexTuple::value_type>::value>(),
+      std::forward<F>(f), std::forward_as_tuple(args...));
+}
+
+// a simple callback has no (need for) args_index
+template<typename T>
+struct is_simple_cb : public std::true_type
+{};
+
+template<typename Transfer, typename... Transfers>
+struct is_simple_cb<std::tuple<Transfer, Transfers...>>
+{
+  static constexpr bool value =
+      std::tuple_size<
+          typename arg_traits<Transfer>::args_type::value_type>::value == 0 ||
+      (sizeof...(Transfers) > 0 &&
+          is_simple_cb<std::tuple<Transfers...>>::value);
+};
+
+template<typename T, typename CT = void>
+struct map_cpp_function;
+
 // handles all calls C -> C++ (callbacks, virtual method calls)
 // restrictions though on types supported (enforced by code generation)
-template<typename T, typename RetTransfer, typename ArgTransfers>
+template<typename T, typename RetTransfer, typename ArgTransfers,
+    typename CT = typename map_cpp_function<T>::type,
+    bool SIMPLE = is_simple_cb<ArgTransfers>::value>
 struct transform_caller;
 
 // helper used below that provides pre-call and post-call steps
 // to handle each argument's conversion to and from C++
-// because of supported restrictions, there is one-to-one mapping between
+// in so-called (most) simple cases, there is one-to-one mapping between
 // C and C++ arguments and C++ argument type that allows to deduce context
 // (in particular, no callbacks or sized array)
 // as such, proper steps can be obtained by specialization on Cpp argument type
 template<typename CppArg, typename Enable = void>
 struct cb_arg_handler;
 
+// in simple cases, C signature can be derived from C++ signature
+template<typename T, typename CT>
+struct map_cpp_function
+{
+  using type = CT;
+};
+
+template<typename R, typename... Args>
+struct map_cpp_function<R(Args...), void>
+{
+  using type = typename traits::ctype<R>::type(
+      typename cb_arg_handler<Args>::c_type...);
+};
+
+// signature used in virtual method handling
+template<typename R, typename... Args>
+struct map_cpp_function<R (*)(Args...), void>
+{
+  using type = typename traits::ctype<R>::type(
+      typename cb_arg_handler<Args>::c_type...);
+};
+
+// NOTE function type R(const A) is identical to R(A)
+// so no deduced Args below will retain const (if such)
+// in simple cases, *Transfer* is simply a transfer type
+// but it may also be a more elaborate argument trait
+
 template<typename R, typename... Args, typename RetTransfer,
-    typename... Transfers>
-struct transform_caller<R(Args...), RetTransfer, std::tuple<Transfers...>>
+    typename... Transfers, typename CR, typename... CArgs, bool SIMPLE>
+struct transform_caller<R(Args...), RetTransfer, std::tuple<Transfers...>,
+    CR(CArgs...), SIMPLE>
 {
   static_assert(sizeof...(Args) == sizeof...(Transfers), "");
+  static_assert(!SIMPLE || sizeof...(Args) == sizeof...(CArgs), "");
 
   typedef transform_caller self_type;
   typedef R (*caller_type)(Args &&..., void *d);
@@ -189,34 +299,94 @@ private:
   // helper that provides context for pack expansion below
   static void dummy_call(...){};
 
+  template<typename T>
+  static auto _tt(const T &)
+  {
+    return typename arg_traits<T>::transfer_type();
+  }
+
   // non-void return
   template<typename T, std::size_t... Index,
-      typename std::enable_if<!std::is_void<T>::value>::type * = nullptr>
-  static typename traits::ctype<T>::type _wrapper(
-      typename cb_arg_handler<Args>::c_type... args, caller_type func, void *d,
-      std::index_sequence<Index...>)
+      typename std::enable_if<SIMPLE && !std::is_void<T>::value>::type * =
+          nullptr>
+  static CR _wrapper(
+      CArgs... args, caller_type func, void *d, std::index_sequence<Index...>)
   {
     std::tuple<cb_arg_handler<Args>...> handlers;
-    auto ret =
-        do_call(std::get<Index>(handlers).arg(args, Transfers())..., func, d);
-    dummy_call((std::get<Index>(handlers).post(args, Transfers()), 0)...);
+    auto ret = do_call(
+        std::get<Index>(handlers).arg(args, _tt(Transfers()), Transfers())...,
+        func, d);
+    dummy_call((std::get<Index>(handlers).post(args, _tt(Transfers())), 0)...);
     return unconst(unwrap_maybe_float(std::move(ret), RetTransfer()));
   }
 
   // void return
   template<typename T, std::size_t... Index,
-      typename std::enable_if<std::is_void<T>::value>::type * = nullptr>
-  static T _wrapper(typename cb_arg_handler<Args>::c_type... args,
-      caller_type func, void *d, std::index_sequence<Index...>)
+      typename std::enable_if<SIMPLE && std::is_void<T>::value>::type * =
+          nullptr>
+  static CR _wrapper(
+      CArgs... args, caller_type func, void *d, std::index_sequence<Index...>)
   {
     std::tuple<cb_arg_handler<Args>...> handlers;
-    do_call(std::get<Index>(handlers).arg(args, Transfers())..., func, d);
-    dummy_call((std::get<Index>(handlers).post(args, Transfers()), 0)...);
+    do_call(
+        std::get<Index>(handlers).arg(args, _tt(Transfers()), Transfers())...,
+        func, d);
+    dummy_call((std::get<Index>(handlers).post(args, _tt(Transfers())), 0)...);
+  }
+
+  // complex; non-void return
+  template<typename T, std::size_t... Index,
+      typename std::enable_if<!SIMPLE && !std::is_void<T>::value>::type * =
+          nullptr>
+  static CR _wrapper(
+      CArgs... args, caller_type func, void *d, std::index_sequence<Index...>)
+  {
+    std::tuple<cb_arg_handler<Args>...> handlers;
+    auto ret = do_call(
+        apply_with_args<typename arg_traits<Transfers>::args_type>(
+            [&handlers](auto... selargs) mutable -> decltype(auto) {
+              return std::get<Index>(handlers).arg(selargs...,
+                  typename arg_traits<Transfers>::transfer_type(), Transfers());
+            },
+            args...)...,
+        func, d);
+    dummy_call((apply_with_args<typename arg_traits<Transfers>::args_type>(
+                    [&handlers](auto... selargs) mutable -> decltype(auto) {
+                      return std::get<Index>(handlers).post(selargs...,
+                          typename arg_traits<Transfers>::transfer_type());
+                    },
+                    args...),
+        0)...);
+    return unconst(unwrap_maybe_float(std::move(ret), RetTransfer()));
+  }
+
+  // complex; void return
+  template<typename T, std::size_t... Index,
+      typename std::enable_if<!SIMPLE && std::is_void<T>::value>::type * =
+          nullptr>
+  static CR _wrapper(
+      CArgs... args, caller_type func, void *d, std::index_sequence<Index...>)
+  {
+    std::tuple<cb_arg_handler<Args>...> handlers;
+    do_call(apply_with_args<typename arg_traits<Transfers>::args_type>(
+                [&handlers](auto... selargs) mutable -> decltype(auto) {
+                  return std::get<Index>(handlers).arg(selargs...,
+                      typename arg_traits<Transfers>::transfer_type(),
+                      Transfers());
+                },
+                args...)...,
+        func, d);
+    dummy_call((apply_with_args<typename arg_traits<Transfers>::args_type>(
+                    [&handlers](auto... selargs) mutable -> decltype(auto) {
+                      return std::get<Index>(handlers).post(selargs...,
+                          typename arg_traits<Transfers>::transfer_type());
+                    },
+                    args...),
+        0)...);
   }
 
 public:
-  static typename traits::ctype<R>::type wrapper(
-      typename cb_arg_handler<Args>::c_type... args, caller_type func, void *d)
+  static CR wrapper(CArgs... args, caller_type func, void *d)
   {
     // exceptions should not escape into plain C
 #if GI_CONFIG_EXCEPTIONS
@@ -286,8 +456,10 @@ struct cb_arg_handler
 {
   using c_type = typename traits::ctype<CppArg>::type;
 
-  template<typename Transfer>
-  typename std::decay<CppArg>::type arg(c_type arg, const Transfer &t) noexcept
+  // use generic CType to handle const differences wrt c_type
+  template<typename CType, typename Transfer, typename ArgTrait>
+  typename std::decay<CppArg>::type arg(
+      CType arg, const Transfer &t, const ArgTrait &) noexcept
   {
     // wrap to normalized destination target (no const &)
     // the destination type here is really only relevant for collection cases
@@ -295,6 +467,17 @@ struct cb_arg_handler
     // otherwise all the info is pretty much in c_type type
     return wrap_to<typename std::decay<CppArg>::type>(arg, t);
   }
+
+  // minor variation; dynamic sized array input
+  // also accepts length input
+  template<typename CType, typename Transfer, typename ArgTrait>
+  typename std::decay<CppArg>::type arg(
+      CType arg, int length, const Transfer &t, const ArgTrait &) noexcept
+  {
+    // destination also really needed here
+    return wrap_to<typename std::decay<CppArg>::type>(arg, length, t);
+  }
+
   void post(...){};
 };
 
@@ -306,12 +489,23 @@ struct cb_arg_handler<CppArg,
 {
   using c_type = CppArg;
 
-  template<typename CType, typename Transfer>
-  CType arg(CType arg, const Transfer &) noexcept
+  template<typename CType, typename Transfer, typename ArgTrait>
+  CType arg(CType arg, const Transfer &, const ArgTrait &) noexcept
   {
     return arg;
   }
   void post(...){};
+
+  // array size case; inout C int* to in Cpp int
+  // (only enable if so tagged by non-default custom trait type)
+  template<typename CType, typename Transfer, typename ArgTrait>
+  typename std::enable_if<
+      !std::is_void<typename arg_traits<ArgTrait>::custom_type>::value,
+      CType>::type
+  arg(CType *arg, const Transfer &, const ArgTrait &) noexcept
+  {
+    return *arg;
+  }
 };
 
 // handle "complex" (in)out argument
@@ -356,11 +550,10 @@ struct cb_arg_handler<CppArg,
     t = unconst(val);
   }
 
-  template<typename Transfer>
-  CppArg arg(c_type arg, const Transfer &t)
+  template<typename Transfer, typename ArgTrait>
+  CppArg arg(c_type arg, const Transfer &t, const ArgTrait &)
   {
-    // TODO unsafe if not inout ??
-    bool inout = false;
+    bool inout = arg_traits<ArgTrait>::inout;
     // a plain type has no special needs
     // so we can always take any bogus value as-is
     // (which is then less sensitive to incorrect annotation)
@@ -377,6 +570,81 @@ struct cb_arg_handler<CppArg,
     if (arg)
       assign(*arg, unwrap_maybe_float(std::move(var_), t));
   }
+
+  // sized array variants; arguments (data, size)
+  // latter could be input (int) or (in)out (int*)
+  template<typename Transfer, typename Int, typename ArgTrait>
+  CppArg arg(c_type arg, Int size, const Transfer &t, const ArgTrait &)
+  {
+    bool inout = arg_traits<ArgTrait>::inout;
+    if (arg && inout)
+      var_ = wrap_to<BaseCppType>(*arg, size, t);
+    return rv(std::is_pointer<CppArg>());
+  }
+
+  template<typename Transfer, typename Int, typename ArgTrait>
+  CppArg arg(c_type arg, Int *size, const Transfer &t, const ArgTrait &)
+  {
+    bool inout = arg_traits<ArgTrait>::inout;
+    if (arg && size && inout)
+      var_ = wrap_to<BaseCppType>(*arg, *size, t);
+    return rv(std::is_pointer<CppArg>());
+  }
+
+  template<typename Transfer, typename Int>
+  void post(c_type arg, Int, const Transfer &t)
+  {
+    post(arg, nullptr, t);
+  }
+
+  template<typename Transfer, typename Int>
+  void post(c_type arg, Int *size, const Transfer &t)
+  {
+    if (arg)
+      assign(*arg, unwrap_maybe_float(std::move(var_), t));
+    if (size)
+      *size = var_.size();
+  }
+};
+
+#define GI_CB_ARG_CALLBACK_CUSTOM(Type, CF_CType, CF_handler) \
+  struct Type \
+  { \
+    using handler_cb_type = CF_CType; \
+    static constexpr auto handler = CF_handler; \
+  }
+
+// handles callback argument
+// (as argument in anther callback, most likely a virtual method)
+template<typename CppArg>
+struct cb_arg_handler<CppArg,
+    typename std::enable_if<
+        std::is_pointer<typename CppArg::cfunction_type>::value>::type>
+{
+  template<typename CType, typename Transfer, typename ArgTrait>
+  CppArg arg(CType cb, gpointer userdata, ::GDestroyNotify destroy,
+      const Transfer &, const ArgTrait &) noexcept
+  {
+    using ct = typename arg_traits<ArgTrait>::custom_type;
+    auto sp = destroy ? std::shared_ptr<void>(userdata, destroy) : nullptr;
+    auto h = [cb, userdata, destroy = std::move(destroy)](
+                 auto &&...args) -> decltype(auto) {
+      // original callback type CType should match deduced handler_cb_tpe
+      // but let's make sure as usual
+      return ct::handler(std::forward<decltype(args)>(args)...,
+          typename ct::handler_cb_type(cb), userdata);
+    };
+    return h;
+  }
+
+  template<typename CType, typename Transfer, typename ArgTrait>
+  CppArg arg(CType cb, gpointer userdata, const Transfer &t,
+      const ArgTrait &tt) noexcept
+  {
+    return arg(cb, userdata, nullptr, t, tt);
+  }
+
+  void post(...){};
 };
 
 class connection_status
@@ -512,11 +780,11 @@ public:
   connectable<R(Args... args)> _callback;
 };
 
-template<typename G>
+template<typename G, typename CG = typename map_cpp_function<G>::type>
 struct transform_callback_wrapper;
 
-template<typename R, typename... Args>
-struct transform_callback_wrapper<R(Args...)>
+template<typename R, typename... Args, typename CR, typename... CArgs>
+struct transform_callback_wrapper<R(Args...), CR(CArgs...)>
 {
   // transfers of arguments
   template<bool AUTODESTROY, typename RetTransfer, typename... Transfers>
@@ -538,33 +806,35 @@ struct transform_callback_wrapper<R(Args...)>
     }
 
   public:
-    static typename traits::ctype<R>::type wrapper(
-        typename cb_arg_handler<Args>::c_type... args, gpointer user_data)
+    static CR wrapper(CArgs... args, gpointer user_data)
     {
       auto t = reinterpret_cast<self_type *>(user_data);
       std::unique_ptr<self_type> wt(AUTODESTROY ? t : nullptr);
-      return transform_caller<R(Args...), RetTransfer, Transfers...>::wrapper(
-          args..., caller, t);
+      return transform_caller<R(Args...), RetTransfer, std::tuple<Transfers...>,
+          CR(CArgs...)>::wrapper(args..., caller, t);
     }
   };
 };
 
+// used early in declarations, so avoid using unknown types in CSigOrVoid
 template<typename CppSig, typename RetTransfer,
-    typename ArgTransfers = std::tuple<>>
+    typename ArgTransfers = std::tuple<>, typename CSigOrVoid = void>
 class callback;
 
-template<typename CppSig, typename RetTransfer, typename... Transfers>
-class callback<CppSig, RetTransfer, std::tuple<Transfers...>>
+template<typename CppSig, typename RetTransfer, typename... Transfers,
+    typename CSigOrVoid>
+class callback<CppSig, RetTransfer, std::tuple<Transfers...>, CSigOrVoid>
     : public connectable<CppSig>
 {
   typedef connectable<CppSig> super_type;
 
 public:
   typedef CppSig function_type;
+  typedef typename map_cpp_function<CppSig, CSigOrVoid>::type CSig;
 
   template<bool ASYNC = false>
-  using wrapper_type = typename transform_callback_wrapper<
-      function_type>::template with_transfer<ASYNC, RetTransfer, Transfers...>;
+  using wrapper_type = typename transform_callback_wrapper<function_type,
+      CSig>::template with_transfer<ASYNC, RetTransfer, Transfers...>;
 
   typedef typename std::add_pointer<decltype(wrapper_type<>::wrapper)>::type
       cfunction_type;

@@ -807,15 +807,13 @@ constexpr static TypeInitData factory()
       auto sig = fmt::format(
           "{} (*) ({})", cpp_return, boost::algorithm::join(args, ", "));
       std::string transferargs, precheck;
-      if (def.transfers.empty()) {
+      if (def.arg_traits.empty()) {
         // only arrange to call the raw methods
         // if new-style detection (or explicit specification) is in place
         precheck = " && factory";
         transferargs = "std::nullptr_t";
       } else {
-        for (auto &&t : def.transfers)
-          transfers.emplace_back(get_transfer_parameter(t.second, true));
-        transferargs = boost::algorithm::join(transfers, ", ");
+        transferargs = make_arg_traits(def.arg_traits, def.c_sig);
       }
       // add a hard cast to deal with const differences (e.g. string vs
       // const char*)

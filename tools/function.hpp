@@ -59,6 +59,22 @@ struct FunctionDefinition
     std::string value;
   };
 
+  struct ArgTrait
+  {
+    // transfer (original attribute)
+    std::string transfer;
+    // inout parameter
+    bool inout{};
+    // applicable/relevant arguments (indexed as usual; see below)
+    // usually only 1 (to 1)
+    // for callback; function, userdata[, destroy]
+    // for sized arrays; data, size
+    // (other containers only need 1 and handled as usual)
+    std::vector<int> args;
+    // custom type trait
+    std::string custom{};
+  };
+
   // GIR name (empty if not valid)
   std::string name;
   // statements preceding wrapped call (excluding final ;)
@@ -73,10 +89,13 @@ struct FunctionDefinition
   // parts that make up the ( ... ) decl/def
   // (similarly indexed/sorted)
   std::map<int, std::string> cpp_decl;
-  // callee; transfer of parameters (original attribute)
+  // callee; trait info of (callback) parameters
   // (lowest one is for return; always present)
   // (except if fallback virtual method)
-  std::map<int, std::string> transfers;
+  std::map<int, ArgTrait> arg_traits;
+  // extra parameters in a callee (= cb) declaration not present in callforward
+  // (to deal with cb sized array output0
+  std::map<int, std::string> cpp_decl_extra;
   // function (expression) to call
   std::string c_callee;
   // format with single placeholder for call (constructed based on all above)
@@ -86,7 +105,13 @@ struct FunctionDefinition
   // (callback = C signature which then calls a C++ function)
   // typedef of C function to call
   std::string cf_ctype;
+  // (derived) C signature (without instance parameter if virtual method)
+  std::string c_sig;
 };
+
+std::string make_arg_traits(
+    const std::map<int, FunctionDefinition::ArgTrait> &traits,
+    const std::string &c_sig);
 
 FunctionDefinition process_element_function(GeneratorContext &_ctx,
     const std::string _ns, const pt::ptree::value_type &entry,

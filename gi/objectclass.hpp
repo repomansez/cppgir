@@ -633,13 +633,18 @@ protected:
 };
 
 // wrapper helper to call virtual method
+// used in implementation, so we can casually use types in default argument
 template<typename C, typename T, typename RetTransfer,
-    typename ArgTransfers = void>
+    typename ArgTransfers = void,
+    typename CSig = typename map_cpp_function<T,
+        typename std::conditional<std::is_null_pointer<RetTransfer>::value, T,
+            void>::type>::type>
 struct method_wrapper;
 
 template<typename C, typename R, typename... Args, typename RetTransfer,
-    typename... Transfers>
-struct method_wrapper<C, R (*)(Args...), RetTransfer, std::tuple<Transfers...>>
+    typename... Transfers, typename CR, typename... CArgs>
+struct method_wrapper<C, R (*)(Args...), RetTransfer, std::tuple<Transfers...>,
+    CR(CArgs...)>
 {
 private:
   typedef R (C::*member_type)(Args...);
@@ -657,9 +662,8 @@ private:
 
 public:
   template<member_type m>
-  static typename traits::ctype<R>::type wrapper(
-      typename traits::ctype<typename C::instance_type>::type p,
-      typename cb_arg_handler<Args>::c_type... args)
+  static CR wrapper(
+      typename traits::ctype<typename C::instance_type>::type p, CArgs... args)
   {
     ObjectClass *oc = ObjectClass::instance((GObject *)p);
     C *c = dynamic_cast<C *>(oc);
@@ -672,8 +676,8 @@ public:
       g_error("wrong object type");
     }
     caller_data d{c, m};
-    return transform_caller<R(Args...), RetTransfer,
-        std::tuple<Transfers...>>::wrapper(args..., caller, &d);
+    return transform_caller<R(Args...), RetTransfer, std::tuple<Transfers...>,
+        CR(CArgs...)>::wrapper(args..., caller, &d);
   }
 };
 

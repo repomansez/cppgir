@@ -1,6 +1,7 @@
 #include "function.hpp"
 
 #include <boost/algorithm/string/join.hpp>
+#include <boost/range/adaptor/transformed.hpp>
 #include <boost/range/iterator.hpp>
 
 #include <map>
@@ -284,6 +285,7 @@ public:
     auto destroy = pinfo.destroy;
     auto &pname = pinfo.name;
     auto &&cpptype = pinfo.tinfo.cppreftype(pinfo.transfer);
+    const bool callee = kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD;
 
     logger(Log::LOG, "param_in_callback {} {}", param_no, pname);
     // lots of sanity to check
@@ -302,9 +304,13 @@ public:
     // have any valid scope, but quite likely it has no "sane" scope,
     // and its user_data parameter is assumed to live within the async scope
     // so allow for this case in the sanity checks below
+    // though this case is only dealt with in regular callforward code
+    // (not in callback code)
     if (scope.empty()) {
       if (!async_method)
         throw skip("callback misses scope info");
+      else if (callee)
+        throw skip(kind + "; async_dep scope not supported");
       scope = SCOPE_ASYNC_DEP;
     }
     if ((scope == SCOPE_NOTIFIED) != (destroy >= 0)) {
@@ -330,6 +336,22 @@ public:
       throw skip("callback closure parameter already used");
     if (def.c_call.find(destroy) != def.c_call.end())
       throw skip("callback destroy parameter already used");
+
+    { // this could be callback parameter within a callback or virtual method
+      // so collect the needed parts for the argument trait
+      // (which have been validated above)
+      auto &ti = def.arg_traits[param_no];
+      ti.args = {param_no, closure};
+      if (destroy >= 0)
+        ti.args.push_back(destroy);
+      // determine custom arg trait type from type name
+      // (with suitable suffix and in internal namespace)
+      auto index = cpptype.rfind(GI_SCOPE);
+      auto insert = index != cpptype.npos ? index + GI_SCOPE.size() : 0;
+      ti.custom = cpptype;
+      ti.custom.insert(insert, GI_NS_INTERNAL + GI_SCOPE);
+      ti.custom += GI_SUFFIX_CB_TRAIT;
+    }
 
     // declaration always the same
     def.cpp_decl[param_no] = fmt::format("{} {}", cpptype, pname);
@@ -474,7 +496,7 @@ public:
         // (which also works in case of bogus in/out mixup)
         if (!basicvalue) {
           if (callee)
-            throw skip(kind + " in span array not supported");
+            def.arg_traits[param_no].args = {param_no, len};
           callexps.emplace_back(len, fmt::format("{}._size()", pname));
           coltype = "gi::DSpan";
         } else {
@@ -659,6 +681,12 @@ public:
     auto cppouttype = make_out_type(pinfo);
     std::string wrap_data;
     std::string cppoutvar;
+    // some remaining restriction in callee case
+    auto check_callee_support = [this, &pinfo]() {
+      if (kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD) {
+        throw skip(kind + " " + pinfo.direction + " array not supported");
+      }
+    };
     if (pinfo.callerallocates) {
       if ((tinfo.first.flags & TYPE_BASIC) &&
           (tinfo.first.flags & TYPE_VALUE)) {
@@ -669,6 +697,7 @@ public:
           def.c_call[length] = plinfo->name;
         return;
       }
+      check_callee_support();
       // pretty much expected
       if (plinfo && plinfo->direction != DIR_IN)
         throw skip("unexpected length parameter");
@@ -693,6 +722,7 @@ public:
         def.pre_call.push_back(fmt::format("{} *{}", tname_c, outvar));
         def.c_call[param_no] = fmt::format("({}) &{}", pinfo.ptype, outvar);
       } else {
+        check_callee_support();
         // assign return to var
         def.ret_format = fmt::format("auto {} = {{}}", outvar);
       }
@@ -713,6 +743,26 @@ public:
         } else {
           // use/keep input size parameter in Cpp signature
           def.c_call[length] = exp_size;
+        }
+        // add length to callee arg trait (regardless of in/out, etc)
+        def.arg_traits[param_no].args = {param_no, length};
+        if (linfo.direction != DIR_OUT) {
+          // an additional argument is needed in Cpp signature
+          // (as the input size is/can not passed as part of array collection)
+          def.cpp_decl_extra[length] =
+              fmt::format("{} {}", linfo.tinfo.cpptype, linfo.name);
+          // if needed, use any non-void type to mark inout case
+          // (no longer passthrough, Cpp signature is plain, C signature is ptr)
+          if (linfo.direction == DIR_INOUT) {
+            auto &ti = def.arg_traits[length];
+            ti.args = {length};
+            ti.inout = true;
+            ti.custom = "bool";
+            ti.transfer = linfo.transfer;
+          }
+          // TODO however, no known cases and untested at present, so skip
+          // (if not already skipped above by inout check)
+          check_callee_support();
         }
       }
       // in case return; always use container wrapper as return
@@ -755,8 +805,6 @@ public:
 
     // zero-terminated handled below
     if ((flags & TYPE_ARRAY) && !tinfo.zeroterminated) {
-      if (callee)
-        throw skip(kind + " out array not supported");
       process_param_out_array(param_no, pinfo, options, def);
       return false;
     }
@@ -804,7 +852,7 @@ public:
         def.cpp_decl.erase(param_no);
         auto tpinfo = pinfo;
         tpinfo.direction = DIR_IN;
-        def.transfers[param_no] = tpinfo.transfer = TRANSFER_NOTHING;
+        def.arg_traits[param_no].transfer = tpinfo.transfer = TRANSFER_NOTHING;
         return process_param_in_data(
             param_no, tpinfo, options, def, defaultable);
       }
@@ -950,7 +998,8 @@ public:
     // on with it now
     // standard transfer, can be overridden
     if (!pinfo.instance)
-      def.transfers[param_no] = pinfo.transfer;
+      def.arg_traits[param_no] = {
+          pinfo.transfer, pinfo.direction == DIR_INOUT, {param_no}};
     if (pinfo.direction != DIR_IN) {
       // (in)out or return
       defaultable =
@@ -970,7 +1019,7 @@ public:
           found_user_data = param_no;
           // user_data not included in signature (nor transfer)
           def.cpp_decl.erase(param_no);
-          def.transfers.erase(param_no);
+          def.arg_traits.erase(param_no);
         }
       }
     }
@@ -1046,9 +1095,10 @@ public:
         nsg_decl.push(GI_NS_INTERNAL, false);
         nsg_impl.push(GI_NS_INTERNAL, false);
       }
+      const char *CB_SUFFIX = "_CF";
       auto make_sig = [&](bool impl) {
         bool vm = kind == EL_VIRTUAL_METHOD;
-        auto funcsuffix = kind == EL_CALLBACK ? "_CF" : "";
+        auto funcsuffix = kind == EL_CALLBACK ? CB_SUFFIX : "";
         auto prefix =
             impl
                 ? EMPTY
@@ -1149,22 +1199,28 @@ public:
       if (returns.size())
         oss_impl << indent << returns << std::endl;
       oss_impl << "}" << std::endl;
+      // generate helper trait type when used as argument in another callback
+      if (kind == EL_CALLBACK) {
+        auto base = unreserve(fname);
+        oss_decl << fmt::format("GI_CB_ARG_CALLBACK_CUSTOM({}, {}, {});",
+                        base + GI_SUFFIX_CB_TRAIT, base + GI_SUFFIX_CF_CTYPE,
+                        base + CB_SUFFIX)
+                 << std::endl;
+      }
     }
     if (kind == EL_CALLBACK) { // callback
       // NOTE limited container support at present
-      // argument transfers; return type to start with
-      std::vector<std::string> transfers;
-      for (auto &&t : def.transfers)
-        transfers.emplace_back(get_transfer_parameter(t.second, true));
+      // argument trait/transfers; return type to start with
+      auto transfers = make_arg_traits(def.arg_traits, def.c_sig);
       // discard expected trailing callforward parameters in regular declaration
       // (return value also specified in transfers)
-      assert(def.transfers.size() + (2 - 1) == cpp_decl.size());
+      assert(def.arg_traits.size() + (2 - 1) == cpp_decl.size());
       auto cpp_decls = boost::make_iterator_range(
-          cpp_decl.begin(), cpp_decl.begin() + def.transfers.size() - 1);
+          cpp_decl.begin(), cpp_decl.begin() + def.arg_traits.size() - 1);
       oss_decl << fmt::format("typedef {}callback<{}({}), {}> {}",
                       GI_NS_DETAIL_SCOPED, cpp_ret,
-                      boost::algorithm::join(cpp_decls, ", "),
-                      boost::algorithm::join(transfers, ", "), unreserve(name))
+                      boost::algorithm::join(cpp_decls, ", "), transfers,
+                      unreserve(name))
                << ";" << std::endl;
     }
   }
@@ -1230,14 +1286,6 @@ public:
             // no defaults in signatures
             pinfo.nullable = false;
             pinfo.optional = false;
-            // FIXME not supported
-            // could be done, but these cases are moderately rare
-            // and not all that important
-            if (pinfo.direction == DIR_INOUT)
-              throw skip(
-                  kind + ' ' + pinfo.direction + " parameter not supported");
-            if (flags & TYPE_CALLBACK)
-              throw skip(kind + " callback parameter not supported");
           }
           if (kind == EL_SIGNAL) {
             // a signal is handled much like a callback,
@@ -1257,6 +1305,10 @@ public:
               do_nullable.insert(opt_nullable::ALT);
           }
         }
+        // no known cases, but check anyway
+        if ((pinfo.direction != DIR_IN) && (flags & TYPE_CALLBACK))
+          throw skip(kind + " " + pinfo.direction +
+                     " callback parameter not supported");
         track_dependency(deps, pinfo.tinfo);
         // in case of a callback type definition,
         // closure on userdata refers to itself (to identify callback userdata)
@@ -1368,6 +1420,15 @@ public:
           (int)options.nullable);
       FunctionDefinition def;
       def.c_callee = func.functionexp;
+      if (callee) {
+        auto c_sig = sig_ptype;
+        // instance parameter should not be included
+        if (kind == EL_VIRTUAL_METHOD) {
+          assert(!c_sig.c_decl.empty());
+          c_sig.c_decl.erase(c_sig.c_decl.begin());
+        }
+        def.c_sig = make_declaration(false, "", c_sig, nullptr);
+      }
 
       if (fallback) {
         sig_ctype = signature{};
@@ -1525,9 +1586,10 @@ public:
           (kind == EL_CALLBACK || kind == EL_VIRTUAL_METHOD)) {
         for (auto &&p : paraminfo) {
           auto index = p.first;
-          if (def.cpp_decl.count(index) && !def.transfers.count(index)) {
+          if (def.cpp_decl.count(index) && !def.arg_traits.count(index)) {
             if (array_sizes.count(index)) {
-              def.transfers[p.first] = p.second.transfer;
+              def.arg_traits[p.first].transfer = p.second.transfer;
+              def.arg_traits[p.first].args = {p.first};
             } else {
               handle_skip(skip("missing callback transfer info"));
             }
@@ -1548,7 +1610,7 @@ public:
       if (kind == EL_CALLBACK && found_user_data >= 0 &&
           paraminfo.count(found_user_data)) {
         // need a type for the C function to call
-        auto cfc = unreserve(func.name) + "_CF_CType";
+        auto cfc = unreserve(func.name) + GI_SUFFIX_CF_CTYPE;
         def.cf_ctype =
             make_declaration(true, cfc, fallback ? sig_ctype : sig_ptype);
         // which is specified in an extra paramater
@@ -1595,7 +1657,11 @@ public:
           // ambiguity
           try {
             process_param_out(INDEX_ERROR, err, options, def, false);
-            def.transfers[INDEX_ERROR] = err.transfer;
+            auto &ti = def.arg_traits[INDEX_ERROR];
+            ti.transfer = err.transfer;
+            auto lparam =
+                paraminfo.empty() ? 0 : paraminfo.crbegin()->first + 1;
+            ti.args = {lparam};
           } catch (const skip &ex) {
             handle_skip(ex);
           }
@@ -1725,6 +1791,50 @@ public:
 };
 
 } // namespace
+
+std::string
+make_arg_traits(const std::map<int, FunctionDefinition::ArgTrait> &traits,
+    const std::string &c_sig)
+{
+  // check if in 1-to-1 case
+  bool complex = false;
+  for (auto &&t : traits) {
+    if (t.second.args.size() > 1) {
+      complex = true;
+      break;
+    }
+  }
+  // another pass to set up trait
+  std::vector<std::string> transfers;
+  std::string ret_transfer;
+  for (auto &&t : traits) {
+    auto &ti = t.second;
+    auto tt = GeneratorBase::get_transfer_parameter(ti.transfer, true);
+    // skip return
+    if (t.first < 0) {
+      ret_transfer = tt;
+      continue;
+    }
+    if (complex) {
+      auto transform = [](int index) { return std::to_string(index); };
+      auto li = boost::algorithm::join(
+          ti.args | boost::adaptors::transformed(transform), ", ");
+      auto custom = ti.custom.empty() ? "void" : ti.custom;
+      tt = fmt::format("detail::arg_info<{}, {}, {}, detail::args_index<{}>>",
+          tt, ti.inout ? "true" : "false", custom, li);
+    } else if (ti.inout) {
+      tt = fmt::format("detail::arg_info<{}, true>", tt);
+    }
+    transfers.emplace_back(std::move(tt));
+  }
+  assert(!ret_transfer.empty());
+  auto ret = fmt::format("{}, std::tuple<{}>", ret_transfer,
+      boost::algorithm::join(transfers, ", "));
+  // also add C signature if needed
+  if (complex)
+    ret += ", " + c_sig;
+  return ret;
+}
 
 // process a function (or alike) and callback
 //
