@@ -1626,7 +1626,8 @@ test_enumflag()
 }
 
 typedef int(CCallback)(int, float);
-typedef detail::callback<int(int, float), transfer_none_t, transfer_none_t>
+typedef detail::callback<int(int, float), transfer_none_t,
+    std::tuple<transfer_none_t, transfer_none_t>>
     CppCallback;
 
 void
@@ -2049,10 +2050,10 @@ ExampleInterfaceDef::interface_init(gpointer iface, gpointer data)
 
   if (init_data.vmethod)
     itf->vmethod = gi::detail::method_wrapper<self, int (*)(int),
-        transfer_full_t, transfer_none_t>::wrapper<&self::vmethod_>;
+        transfer_full_t, std::tuple<transfer_none_t>>::wrapper<&self::vmethod_>;
   if (init_data.imethod)
     itf->imethod = gi::detail::method_wrapper<self, int (*)(int),
-        transfer_full_t, transfer_none_t>::wrapper<&self::imethod_>;
+        transfer_full_t, std::tuple<transfer_none_t>>::wrapper<&self::imethod_>;
 }
 
 // PropertyInterface
@@ -2175,13 +2176,13 @@ DerivedClassDef::class_init(gpointer g_class, gpointer class_data_factory)
   GICppExampleClass *klass = (GICppExampleClass *)g_class;
 
   if (class_data.vmethod)
-    klass->vmethod =
-        gi::detail::method_wrapper<self, int (*)(int, int), transfer_full_t,
-            transfer_none_t, transfer_none_t>::wrapper<&self::vmethod_>;
+    klass->vmethod = gi::detail::method_wrapper<self, int (*)(int, int),
+        transfer_full_t,
+        std::tuple<transfer_none_t, transfer_none_t>>::wrapper<&self::vmethod_>;
   if (class_data.cmethod)
-    klass->cmethod =
-        gi::detail::method_wrapper<self, int (*)(int, int), transfer_full_t,
-            transfer_none_t, transfer_none_t>::wrapper<&self::cmethod_>;
+    klass->cmethod = gi::detail::method_wrapper<self, int (*)(int, int),
+        transfer_full_t,
+        std::tuple<transfer_none_t, transfer_none_t>>::wrapper<&self::cmethod_>;
   // local compile check
   (void)gi::detail::method_wrapper<self, int (*)(int, int),
       std::nullptr_t>::wrapper<&self::cmethod_>;

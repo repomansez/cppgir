@@ -159,7 +159,7 @@ unconst(const char *t)
 
 // handles all calls C -> C++ (callbacks, virtual method calls)
 // restrictions though on types supported (enforced by code generation)
-template<typename T, typename RetTransfer, typename... Transfer>
+template<typename T, typename RetTransfer, typename ArgTransfers>
 struct transform_caller;
 
 // helper used below that provides pre-call and post-call steps
@@ -173,8 +173,10 @@ struct cb_arg_handler;
 
 template<typename R, typename... Args, typename RetTransfer,
     typename... Transfers>
-struct transform_caller<R(Args...), RetTransfer, Transfers...>
+struct transform_caller<R(Args...), RetTransfer, std::tuple<Transfers...>>
 {
+  static_assert(sizeof...(Args) == sizeof...(Transfers), "");
+
   typedef transform_caller self_type;
   typedef R (*caller_type)(Args &&..., void *d);
 
@@ -547,8 +549,13 @@ struct transform_callback_wrapper<R(Args...)>
   };
 };
 
-template<typename CppSig, typename... Transfers>
-class callback : public connectable<CppSig>
+template<typename CppSig, typename RetTransfer,
+    typename ArgTransfers = std::tuple<>>
+class callback;
+
+template<typename CppSig, typename RetTransfer, typename... Transfers>
+class callback<CppSig, RetTransfer, std::tuple<Transfers...>>
+    : public connectable<CppSig>
 {
   typedef connectable<CppSig> super_type;
 
@@ -557,7 +564,7 @@ public:
 
   template<bool ASYNC = false>
   using wrapper_type = typename transform_callback_wrapper<
-      function_type>::template with_transfer<ASYNC, Transfers...>;
+      function_type>::template with_transfer<ASYNC, RetTransfer, Transfers...>;
 
   typedef typename std::add_pointer<decltype(wrapper_type<>::wrapper)>::type
       cfunction_type;

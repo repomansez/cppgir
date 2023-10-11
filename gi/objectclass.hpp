@@ -633,12 +633,13 @@ protected:
 };
 
 // wrapper helper to call virtual method
-template<typename C, typename T, typename RetTransfer, typename... Transfer>
+template<typename C, typename T, typename RetTransfer,
+    typename ArgTransfers = void>
 struct method_wrapper;
 
 template<typename C, typename R, typename... Args, typename RetTransfer,
     typename... Transfers>
-struct method_wrapper<C, R (*)(Args...), RetTransfer, Transfers...>
+struct method_wrapper<C, R (*)(Args...), RetTransfer, std::tuple<Transfers...>>
 {
 private:
   typedef R (C::*member_type)(Args...);
@@ -671,8 +672,8 @@ public:
       g_error("wrong object type");
     }
     caller_data d{c, m};
-    return transform_caller<R(Args...), RetTransfer, Transfers...>::wrapper(
-        args..., caller, &d);
+    return transform_caller<R(Args...), RetTransfer,
+        std::tuple<Transfers...>>::wrapper(args..., caller, &d);
   }
 };
 
