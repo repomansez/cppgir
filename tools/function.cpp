@@ -1258,10 +1258,12 @@ public:
           }
         }
         track_dependency(deps, pinfo.tinfo);
-        // closure attribute should only be on callback argument,
+        // in case of a callback type definition,
+        // closure on userdata refers to itself (to identify callback userdata)
+        // otherwise, closure attribute should only be on callback argument,
         // but is sometimes also on user_data referring back to callback
         // remove the latter circular reference
-        if (!callee && !(flags & TYPE_CALLBACK))
+        if (!(flags & TYPE_CALLBACK) && pinfo.closure != p.first)
           pinfo.closure = INDEX_DEFAULT;
         // collect parameters that are referenced from elsewhere
         // and as such managed elsewhere
