@@ -137,7 +137,9 @@ public:
       auto err = fmt::format(
           "// {}; {}", reason, boost::algorithm::join(errors, ", "));
       oss_decl << err << std::endl;
-      oss_impl << err << std::endl;
+      // no impl for signals
+      if (kind != EL_SIGNAL)
+        oss_impl << err << std::endl;
       return true;
     }
     return false;
@@ -1399,16 +1401,17 @@ public:
           boost::algorithm::join(actual->c_decl, ", "));
     };
 
-    if (kind != EL_SIGNAL) {
+    { // dump original/derived declarations
+      bool is_signal = kind == EL_SIGNAL;
+      const char *prefix = is_signal ? "(signal) " : "";
       // dump both parsed and derived
       for (auto &sig : {sig_ctype, sig_ptype}) {
         auto c_sig =
             make_declaration(kind == EL_CALLBACK, func.c_id, sig, &annotations);
-        oss_decl << "// " << c_sig << ";" << std::endl;
-        oss_impl << "// " << c_sig << ";" << std::endl;
+        oss_decl << "// " << prefix << c_sig << ";" << std::endl;
+        if (!is_signal)
+          oss_impl << "// " << c_sig << ";" << std::endl;
       }
-    } else {
-      oss_decl << "// signal " << name << std::endl;
     }
 
     // name for error return parameter
