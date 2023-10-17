@@ -1291,12 +1291,14 @@ public:
           }
           if (kind == EL_SIGNAL) {
             // a signal is handled much like a callback,
-            // but e.g. an out int parameter may have pointer value type
-            // and that does not validate well against int & parameter
-            if (pinfo.direction != DIR_IN)
-              throw skip(kind + " out parameter not supported");
-            if (flags & TYPE_CONTAINER)
-              throw skip(kind + " container parameter not supported");
+            // so more complex cases need argument trait info (like callback)
+            // but that needs more changes in gi support code
+            if (pinfo.direction != DIR_IN && !(flags & TYPE_BASIC))
+              throw skip(
+                  kind + ' ' + pinfo.direction + " parameter not supported");
+            if ((flags & TYPE_ARRAY) && !pinfo.tinfo.zeroterminated)
+              throw skip(kind + ' ' + pinfo.direction +
+                         " array parameter not supported");
           }
           // trigger additional applicable overload generation
           if (!function_type) {
