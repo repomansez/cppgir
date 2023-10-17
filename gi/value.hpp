@@ -263,6 +263,14 @@ set_value(GValue *val, T v)
   g_value_take_boxed(val, v.gobj_copy_());
 }
 
+// container case
+template<typename T, typename T::_detail::DataType * = nullptr>
+inline void
+set_value(GValue *val, T v)
+{
+  v._set_value(val);
+}
+
 // get_value
 template<typename T,
     typename std::enable_if<traits::is_object<T>::value>::type * = nullptr>
@@ -326,6 +334,15 @@ inline T
 get_value(const GValue *val)
 {
   return gi::wrap(g_value_get_string(val), transfer_none);
+}
+
+// container case
+template<typename T, typename T::_detail::DataType * = nullptr>
+inline T
+get_value(const GValue *val)
+{
+  static_assert(traits::is_decayed<T>::value, "");
+  return T::template _get_value<T>(val);
 }
 
 // convenience helper ...

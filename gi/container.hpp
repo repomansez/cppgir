@@ -161,6 +161,7 @@ struct GPtrArrayFuncs
 {
   constexpr static bool refcnt = true;
   using value_type = gpointer;
+  static GType get_type_() { return G_TYPE_PTR_ARRAY; }
   static ::GPtrArray *ref(::GPtrArray *data)
   {
     return data ? g_ptr_array_ref(data) : data;
@@ -346,6 +347,7 @@ struct GHashTableFuncs
 {
   constexpr static bool refcnt = true;
   using value_type = std::pair<gpointer, gpointer>;
+  static GType get_type_() { return G_TYPE_HASH_TABLE; }
   static ::GHashTable *ref(::GHashTable *data)
   {
     return data ? g_hash_table_ref(data) : data;
@@ -594,6 +596,8 @@ struct ListFuncs
 {
   constexpr static bool refcnt = false;
   using value_type = gpointer;
+  // this value type is used in e.g. signal argument
+  static GType get_type_() { return G_TYPE_POINTER; }
   static ListType *ref(ListType *data) { return data; }
 };
 
@@ -1425,6 +1429,8 @@ public:
   using reference = value_type &;
   using const_reference = const value_type &;
 
+  static GType get_type_() { return list_ops::get_type_(); }
+
   // used by code generation (for non-plain array case)
   // but could be of general use
   template<typename OutIterator>
@@ -1742,6 +1748,36 @@ public:
   static CppType _wrap(CType *obj, const ReqTransfer &)
   {
     return _wrap<CppType>(obj, -1, ReqTransfer());
+  }
+
+  template<typename CppType,
+      typename std::enable_if<!std::is_void<CppType>::value &&
+                              list_ops::refcnt>::type * = nullptr>
+  static CppType _get_value(const GValue *v)
+  {
+    auto wv = std::is_same<Transfer, transfer_none_t>::value()
+                  ? g_value_get_boxed(v)
+                  : g_value_dup_boxed(v);
+    return _wrap<CppType>((ListType *)(wv), Transfer());
+  }
+
+  template<typename CppType,
+      typename std::enable_if<!std::is_void<CppType>::value &&
+                              !list_ops::refcnt>::type * = nullptr>
+  static CppType _get_value(const GValue *v)
+  {
+    // tracked as raw gpointer
+    auto wv = g_value_get_pointer(v);
+    return _wrap<CppType>((ElCType *)(wv), Transfer());
+  }
+
+  void _set_value(GValue *v)
+  {
+    if (list_ops::refcnt) {
+      g_value_set_boxed(v, this->gobj_());
+    } else {
+      g_value_set_pointer(v, this->gobj_());
+    }
   }
 };
 
