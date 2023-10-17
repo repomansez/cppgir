@@ -209,6 +209,10 @@ public:
       to_int, int(Derived, Object, bool, gboolean, const std::string &))
   DECLARE_SIGNAL(to_string, std::string(Derived, int, gint64))
   DECLARE_SIGNAL(to_void, void(Derived, double, CppEnum, CppFlags))
+  DECLARE_SIGNAL(to_output_int,
+      void(Derived, unsigned &,
+          gi::Collection<::GPtrArray, char *, gi::transfer_none_t>,
+          gi::Collection<::GSList, char *, gi::transfer_none_t>))
 };
 
 } // namespace base
@@ -2074,6 +2078,24 @@ test_signal()
   assert(!conn.connected());
   w.signal_to_void().emit(v_d, v_e, v_f);
   assert(recv == 3);
+
+  // signal collection and output argument
+  auto l4 = [&](Derived src, unsigned &o, auto pa, auto la) {
+    assert(src == w);
+    o = pa.size() + std::distance(la.begin(), la.end());
+  };
+  gi::Collection<::GPtrArray, char *, gi::transfer_full_t> pa;
+  gi::Collection<::GSList, char *, gi::transfer_full_t> la;
+  pa.push_back("blah");
+  la = pa;
+  assert(!la.empty());
+  la.push_back("foo");
+  w.signal_to_output_int().connect(l4);
+  unsigned result = 0;
+  w.signal_to_output_int().emit(result, pa, nullptr);
+  assert(result == pa.size());
+  w.signal_to_output_int().emit(result, nullptr, la);
+  assert(result == 2);
 
   // assert exception helper
   auto assert_exc = [](const std::function<void()> &func) {

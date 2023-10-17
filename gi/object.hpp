@@ -14,6 +14,54 @@ namespace detail
 {
 // helper
 
+// signal argument connect/emit helper;
+// turn (C++) argument into a GType or GValue
+// most arguments are inputs (with specific GType),
+// but some arguments are used as output with G_TYPE_POINTER (e.g. int*)
+// which are mapped to (e.g.) int* or int& in C++ signature
+template<typename Arg, bool DECAY>
+struct signal_arg
+{
+  static GType get_type() { return traits::gtype<Arg>::get_type(); }
+  static detail::Value make(Arg arg)
+  {
+    return detail::Value(std::forward<Arg>(arg));
+  }
+};
+
+// re-route e.g. const std::string& cases
+template<typename Arg>
+struct signal_arg<const Arg &, false> : public signal_arg<const Arg &, true>
+{};
+
+template<typename Arg>
+struct signal_arg<Arg &, false>
+{
+  static GType get_type() { return G_TYPE_POINTER; }
+  static detail::Value make(Arg &arg)
+  {
+    return signal_arg<Arg *, false>::make(&arg);
+  }
+};
+
+template<typename Arg>
+struct signal_arg<Arg *, false>
+{
+  static GType get_type() { return G_TYPE_POINTER; }
+  static detail::Value make(Arg *arg)
+  {
+    // (size of) wrapper argument should match wrappee
+    static_assert(sizeof(typename traits::ctype<Arg>::type) == sizeof(Arg), "");
+    // the above should suffice for proper handling
+    // however, in these output cases, transfer should also be considered,
+    // which is not (yet) available here
+    // (but could be passed along similar to callback argument info)
+    // so, restrict to plain cases for now
+    static_assert(traits::is_plain<Arg>::value, "");
+    return detail::Value(gpointer(arg));
+  }
+};
+
 // returns -size if signed numeric, +size if unsigned numeric, otherwise 0
 inline int
 get_number_size_signed(GType type)
@@ -102,7 +150,7 @@ struct signal_type<R(Args...)>
   {
     // capture type info and delegate
     const int argcount = sizeof...(Args);
-    GType ti[] = {traits::gtype<Args>::get_type()...};
+    GType ti[] = {signal_arg<Args, false>::get_type()...};
     check_signal_type(tp, name, traits::gtype<R>::get_type(), ti, argcount);
   }
 };
@@ -409,16 +457,20 @@ public:
 
   void disconnect(gulong id) { g_signal_handler_disconnect(gobj_(), id); }
 
-  template<typename R, typename... Args>
+  // Args... may be explicitly specified or deduced
+  // if deduced; arrange to decay/strip reference below
+  // if not deduced; may need to considere specified type as-is
+  template<typename R, bool DECAY = true, typename... Args>
   R emit(const gi::cstring_v signal, Args &&...args)
   {
+    // static constexpr bool DECAY = true;
     guint id;
     GQuark detail;
     if (!g_signal_parse_name(signal.c_str(), gobj_type_(), &id, &detail, true))
       detail::try_throw(std::out_of_range("unknown signal name: " + signal));
 
-    detail::Value values[] = {
-        detail::Value(*this), detail::Value(std::forward<Args>(args))...};
+    detail::Value values[] = {detail::Value(*this),
+        detail::signal_arg<Args, DECAY>::make(std::forward<Args>(args))...};
     detail::Value retv;
     retv.init<R>();
     g_signal_emitv(values, id, detail, &retv);
@@ -502,7 +554,8 @@ public:
 
   R emit(Args... args)
   {
-    return object_.template emit<R>(name_, std::forward<Args>(args)...);
+    return object_.template emit<R, false, Args...>(
+        name_, std::forward<Args>(args)...);
   }
 
   template<typename Functor>

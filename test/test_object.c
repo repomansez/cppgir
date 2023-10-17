@@ -67,6 +67,7 @@ enum {
   EXAMPLE_TO_INT,
   EXAMPLE_TO_STRING,
   EXAMPLE_TO_VOID,
+  EXAMPLE_TO_OUTPUT_INT,
   /* FILL ME */
   LAST_SIGNAL
 };
@@ -255,6 +256,11 @@ gi_cpp_example_class_init (GICppExampleClass * klass)
       g_signal_new ("to-void", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
       0, NULL, NULL, g_cclosure_marshal_generic, G_TYPE_NONE, 3,
       G_TYPE_DOUBLE, GI_CPP_TYPE_ENUM, GI_CPP_TYPE_FLAGS);
+
+  example_signals[EXAMPLE_TO_VOID] =
+      g_signal_new ("to-output-int", G_TYPE_FROM_CLASS (klass),
+      G_SIGNAL_RUN_LAST, 0, NULL, NULL, g_cclosure_marshal_generic,
+      G_TYPE_NONE, 3, G_TYPE_POINTER, G_TYPE_PTR_ARRAY, G_TYPE_POINTER);
 
   klass->vmethod = vmethod_default;
 }
