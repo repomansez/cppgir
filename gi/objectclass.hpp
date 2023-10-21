@@ -573,7 +573,9 @@ protected:
       const repository::GObject::construct_params &params,
       const properties &props)
       : Interfaces(instance_type_t::get_type_())...,
-        BaseClass(sub, base, klassname, {&ClassDef::class_init, nullptr, &node},
+        BaseClass(sub, base, klassname,
+            {&ClassDef::class_init, make_type_init_data<ClassDef, SubClass>(),
+                &node},
             params, props)
   {}
 
