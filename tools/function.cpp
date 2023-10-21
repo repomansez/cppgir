@@ -1047,8 +1047,11 @@ public:
         // So, eventually, the nasty default return should not apply at runtime.
         // Until then, hoping for the best
         // (though *mm does no better here) ...
-        auto retexp =
-            fmt::format("return {};", cpp_ret == CPP_VOID ? EMPTY : "{}");
+        // Log a fairly serious warning, as such should such no longer happen
+        // (in the auto-detected or manual specification approach).
+        auto retexp = fmt::format(
+            "{{ g_critical (\"no method in class struct\"); return {}; }}",
+            cpp_ret == CPP_VOID ? EMPTY : "{}");
         retexp = fmt::format("if (!{}) {}", func.functionexp, retexp);
         oss_impl << indent << retexp << std::endl;
       }
