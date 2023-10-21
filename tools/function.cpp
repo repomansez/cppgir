@@ -812,9 +812,6 @@ public:
     }
 
     if (pinfo.direction == DIR_RETURN) {
-      // FIXME ?? what about array return with size param
-      // (e.g. gst_adapter_map)
-      // ?? annotation is not correctly generated btw
       if (tinfo.cpptype == CPP_VOID) {
         def.ret_format = "{}";
       } else {
