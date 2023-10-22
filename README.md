@@ -62,7 +62,7 @@ as follows:
 The above (obviously) assumes that suitable `.gir` files are present in
 the usual location, as typically installed by a `-dev` package.  It is
 also assumed the generator has been installed (so "running installed").
-Running the generator uninstalled is also possible, but then the
+Running the generator uninstalled is also possible, but then (if not embedded) the
 default ignore files in `data` directory have to explicitly specified as well
 (using either option or environment variable as specified in manual).
 
