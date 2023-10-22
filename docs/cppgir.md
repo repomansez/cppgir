@@ -270,7 +270,7 @@ If you have specified the `--class` option, then the generated code will
 possibly contain classes that inherit from several classes (representing
 interfaces). Since various interfaces may have overlapping member names, this
 might trigger compilation warnings. These are not suppressed by default, as you
-may need to be made aware of this. However, if it does no harm in you
+may need to be made aware of this. However, if it does no harm in your
 particular case, then defining `GI_CLASS_IMPL_PRAGMA` should arrange for proper
 suppression.
 
