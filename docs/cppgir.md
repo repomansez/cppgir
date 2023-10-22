@@ -66,6 +66,21 @@ concepts used in the following descriptions.
 * `--dump-ignore`:
   (only if compiled with embedded ignore) Dumps embedded ignore data.
 
+## ENVIRONMENT
+
+In stead of command-line options, environment variables can also be used. Note,
+however, that options are still taken into account even when variables have
+been set. The following environment variables are considered, and have the same
+meaning as the corresponding command-line option:
+
+    `GI_DEBUG`, `GI_IGNORE`, `GI_SUPPRESSION`, `GI_GEN_SUPPRESSION`, `GI_OUTPUT`,
+    `GI_CLASS`, `GI_CLASS_FULL`, `GI_EXPECTED`, `GI_DL`, `GI_GIR_PATH`
+
+In addition to the above, `GI_GIR` can specify a colon-separated lists of GIRs
+(specified as on command-line).  `XDG_DATA_DIRS` is also used as additional
+source of directories to search for GIRs (within a `gir-1.0` subdirectory).
+
+
 ## BACKGROUND
 
 ### API
@@ -382,21 +397,6 @@ use `Object::connect_unchecked` (see also `gst.cpp` example)
 
 * callback;
 use `gi::callback_wrapper` (see also in same example location as above)
-
-
-## ENVIRONMENT
-
-In stead of command-line options, environment variables can also be used. Note,
-however, that options are still taken into account even when variables have
-been set. The following environment variables are considered, and have the same
-meaning as the corresponding command-line option:
-
-  `GI_DEBUG`, `GI_IGNORE`, `GI_SUPPRESSION`, `GI_GEN_SUPPRESSION`, `GI_OUTPUT`,
-  `GI_CLASS`, `GI_EXPECTED`, `GI_DL`, `GI_GIR_PATH`
-
-In addition to the above, `GI_GIR` can specify a colon-separated lists of GIRs
-(specified as on command-line).  `XDG_DATA_DIRS` is also used as additional
-source of directories to search for GIRs (within a `gir-1.0` subdirectory).
 
 
 ## SEE ALSO
