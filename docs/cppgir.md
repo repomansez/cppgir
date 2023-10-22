@@ -83,7 +83,11 @@ source of directories to search for GIRs (within a `gir-1.0` subdirectory).
 
 ## BACKGROUND
 
-### API
+### API v2
+
+Note that v2 API is somewhat different than previous API, so some porting of
+existing code may be needed.  See also later section for a rationale and
+discussion on changes.
 
 The generated code provides a straight binding as specified by the annotations,
 so everything is pretty much where expected, such as methods within classes
@@ -104,17 +108,27 @@ to use and navigate in generated code, along with following comments:
   as internal (and not meant for public API).
 
 In overall, the generated code is very lightweight and clear, easily understood
-and with little runtime overhead. For instance, a GObject is still a single
-pointer along with class code for easily handling it around and managing
-refcount (including cleanup upon destruction).
+and with little runtime overhead, as also illustrated by the following
+overview of wrappers for various kinds of types.  Note that almost all of
+them essentially wrap a pointer and therefore should be checked for validity
+prior to many uses as with any "smart pointer"
+(e.g. using provided `operator bool()`).
 
+**Objects.**
+A GObject is a single pointer along with class code that manages a single
+refcount (including decrement upon destruction).  The refcount it manages is
+either received/taken from a `full` transfer, or `ref_sink`'ed (in case of
+`none`/`floating` transfer, see also discussion in subsequent section on the
+intricacies of the latter and theoretical edge cases).
+
+**Boxed Types.**
 Similarly, but with a minor twist, wrappers for a boxed GType `MyBox` come in 2
 kinds; an owning `MyBox` and a non-owning `MyBox_Ref`.  In both cases, the
 wrapper is again a single pointer with some suitable/applicable helper methods.
 The former essentially acts a "unique ptr" (with `g_boxed_free` deleter) whereas
 the latter acts as a "naked ptr/reference" (without any ownership or cleanup).
 Obviously, for the latter case, all the usual caution regarding dangling
-references (etc) applies. The latter are used for "transfer `none`" cases and
+references (etc) applies. The latter are used for transfer `none` cases and
 the former in transfer `full` situations.  In case a safe "reference" needs to
 be kept around (e.g. in some member), then a `_Ref` can be `.copy_()`'d (which
 uses `g_boxed_copy`) to an owning wrapper. The above semantics also imply that
@@ -129,12 +143,75 @@ wrapper copy invokes a potentially more expensive (and non-identity preserving)
 `g_boxed_copy`.  Also, or alternatively, if `GI_ENABLE_BOXED_COPY_ALL` is
 defined and truthy, then all boxed wrappers are copyable in that way.
 
+**Record Types.**
 Plain records (i.e. structs with no registered GType) are handled in a similar
-fashion, with `g_free` as "deleter" (and without any copy support).
+fashion, with `g_free` as "deleter" (and without any copy support).  Since no
+lifecycle resource management (construction, destruction) is available for such
+types, there are (quite some) limitations to what code generation or binding can
+do here (see also discussion in corresponding section).
 
+**Strings.**
+A string (e.g. `char*`) is also regarded and wrapped in a similar way.  That is,
+a `gi::cstring` wraps (and owns and manages) a C `char*` and `gi::cstring_v` is
+the corresponding non-owning variant.  Obviously, the former bears resemblance
+to `std::string` whereas the latter to `std::string_view`. In fact, as there is
+no real definitive "string API" (in C or glib), their API is fairly similar
+(though not guaranteed identical) to the `std` counterparts. Also, various
+conversions from/to `std` counterparts should allow for convenient type
+interchange.  Additional integration with other string types is also possible by
+further specialization of `gi::convert::converter` (see `gi/string.hpp` source
+for details).
+
+**Collections**.
+That is, `GList`, `GSList`, `GPtrArray`, `GHashTable` or plain arrays
+(zero-terminated or not).  Similar to `std` container, each collection wrapper
+is a templatized `gi::Collection` type, with (a.o.) a type parameter for the
+contained type.  As with some of the above types, such wrappers come in an
+owning and non-owning variants, as specified by another (type) parameter and
+obtained from annotations, i.e. transfer `none`, transfer `container` or transfer
+`full`.  Note that the "ownership" specifies both ownership of the container and
+of the contained elements. Of course, where needed, code generation will select
+and specify the proper type (e.g. as function parameter).  Following aspects
+are worth mentioning;
+
+* Templatized constructors and conversion operators support construction
+  from/of and assignment from/to (e.g.) `std` container types.  Likewise
+  so for "similar" (duck-ed) types, where "similar" refers to member types and
+  constructor signatures.
+
+* A (`std`) container-ish API is also provided, though neither identical
+  nor fully compatible (a.o. due to limitations of the C wrappee's API).
+  However, the `none` (ownership) variant is considered read-only and so
+  it does not provide any "modification" API parts and only a `const` iterator.
+  As almost no wrapper methods are `const`, an `auto p : coll` (range-for)
+  pattern is recommended (wrappers are cheaply copied).  Other variants do
+  support modification as well as iteration that allows for a `auto &p : coll`
+  pattern (if so desired).  In particular, this applies to the `full` variant,
+  which is the recommended one for "standalone" use (as container), as it
+  safely manages ownership of both itself and elements.
+
+* Wrappers of refcounted collections (`GPtrArray`, `GHashTable`) are
+  otherwise similar to object wrappers.  So they *always* manage a refcount (and
+  are copyable) regardless of ownership variant (none, etc). The other wrappers
+  are similar to boxed wrappers, e.g. copyable in `none` variant, but otherwise
+  assume unique ownership and are non-copyable.
+
+* A `gi::CollectionParameter` may also used by code generation for a function
+  input parameter.  In case of `none` ownership, this type/instance will
+  temporarily hold ownership of a collection that may be created by conversion
+  from another container.  Temporarily here refers to the duration of the call
+  during which the parameter instance exists.  It is not (and should not be)
+  used elsewhere.
+
+In short, one can choose to work with `std` types and convert to
+collection wrappers upon function call/return, but for simple cases (or beyond),
+the collection wrapper might well serve (without conversion).
+
+**Plain Types.**
 Various enum, (static) method, functions, typedef (for callback) fill in the
 rest.
 
+**Functions.**
 Functions that involve the usual `GError` return pattern are wrapped in a few
 ways.  On the one hand, in a straight way, where the error is a (wrapped error)
 output parameter.  Alternatively, the error parameter is removed from the
@@ -143,6 +220,18 @@ signature.  In that case it is "returned" by either throwing the (wrapped) error
 `expected` type (with the wrapped error type as error type). While throwing is
 default behaviour, the latter can be requested using `--expected` option.
 
+In case of a `GError` in (function) callback or virtual method signature, it is
+always retained as a (wrapped) error output parameter and preferably used to
+report an error that way.  Alternatively, an exception can be thrown, preferably
+then a `GLib::Error` instance.  Callback wrapping code will catch any exception
+and report (to `C` caller) using `GError` output along with a zero-initialized
+return value, which is likely but not necessarily a good choice.
+
+Note, however, that the aforementioned `catch` only applies if exception support
+is enabled.  Auto-detection of this should usually work, but if needed can be
+specified by defining `GI_CONFIG_EXCEPTIONS` expclitly (truth/falsy).
+
+**Subclasses and Interfaces.**
 Some additional specifications on how subclasses and interfaces are mapped
 may also be in order. A subclass in the GObject world is directly mapped as a
 subclass in the C++ binding. However, if a GObject implements an interface, the
@@ -162,6 +251,9 @@ the following snippet from an example
     // known at compile time; overloaded interface_ method
     auto cp = bin.interface_ (gi::interface_tag<Gst::ChildProxy>());
 ```
+
+
+### SUBCLASS IMPLEMENTATION API
 
 There may be times when one would want to make a custom subclass of GObject, or
 of some Gtk widget. In the same vein, (current) implementation choices imply
@@ -337,6 +429,50 @@ some problematic GIRs used by other projects, such as fixed GIRs maintained by
 [gtk-rs](https://gtk-rs.org/gir/book/tutorial/finding_gir_files.html#gtk-dependencies)
 in the referenced [repo](https://github.com/gtk-rs/gir-files).
 
+### (RATIONALE OF) v2 CHANGES
+
+Consider the following python session using gobject-introspection:
+
+    >>> import gi
+    >>> gi.require_version('Gst', '1.0')
+    >>> from gi.repository import Gst
+    >>> Gst.init(None)
+    >>> c = Gst.caps_from_string('video/x-raw')
+    >>> c.get_structure(0)
+    <Gst.Structure object at 0x7fe284096760 (GstStructure at 0x1bb4420)>
+    >>> c.get_structure(0)
+    <Gst.Structure object at 0x7fe2840b5d00 (GstStructure at 0x1bb43a0)>
+
+What happens here?  A different `GstStructure*` is created each time, even
+though the same one is returned (by C code) in each case.  The python binding
+here has no other choice than to use `g_boxed_copy()` on the transfer `none`
+return value.  If it would not, it would be carrying around an unguarded/unowned
+and hence potentially dangling pointer (in some `PyObject` wrapper), which is
+a definite no-go in a scripted setting that must always ensure valid objects.
+
+v1 API followed a similary "scripted" style approach where all objects/pointers
+should always be safe and valid, with (roughly) `std::shared_ptr` in place of
+`PyObject`.  Of course, also then with similar (copy) effects as in the above
+excerpt and in e.g. [issue #32](https://gitlab.com/mnauw/cppgir/-/issues/32).
+
+v2 now follows a different approach.  After all, C++ is much closer to C, and it
+is customary to mind about (potentially dangling) references and such, and where
+and how (not) to use e.g. `std::string_view`.  And so while types/objects are
+now no longer always "owning" (and as such always safe), the type conventions do
+clearly specify whether or not they do (own).  As such, standard C++ practices
+should handle what v2 API provides, while avoiding superfluous and potentially
+surprising copies or any other "automagic".  In particular, the v2 bindings
+are therefore even more "tight and direct" than before, with a typical wrapper
+being only a cast away from the wrappee (and matching in size and semantics).
+
+**Migration.**
+In practice, only limited changes have been needed in the included examples.
+Of course, your mileage may vary, depending on usage of "boxed types" as well
+as use of (type deduction) `auto` versus explicit type specification.
+Some `_Ref` types may have to be used instead here or there, as well as possibly
+some `std::move` on "owning" variants (unless overall boxed copy is enabled).
+
+
 ## BUGS AND LIMITATIONS
 
 The generated code's coverage is pretty good and comfortably serves most
@@ -358,13 +494,14 @@ more importantly then also incur an additional dependency.
 
 **Callback handling.**
 Even if `user_data` is present, other aspects of a callback signature
-may not be supported (at this time).  Most notably, output parameters or
-container (e.g. array) parameters are not supported.  This limitation
-is currently due to a plain-and-simple implementation of callback wrapping.
-Some additional work could remove these restrictions, though as it stands
-the simple approach likely covers most interesting cases.
+may not be supported (at this time), e.g. certain (sized) array parameters.
+However, few (if any) of such actual cases are known at this time.
 Note that both signals and virtual methods are somewhat similar to a callback
 and as such share similar limitations.
+
+Whereas the above items could (in theory) be resolved, the following are more
+inherent limitations (by the very context and nature of e.g. annotations).
+Fortunately, though, the practical impact is fairly limited (if any).
 
 **const handling.** In C++, this is a Bigger Thing. For instance, a simple
 'getter' should preferably be marked const. However, on the original C-side of
@@ -376,6 +513,53 @@ point in inventing any. Rather, the focus is simply on getting the proper
 function calls done along with automagic refcount and resource management (much
 as any runtime binding would do, with no regard for const whatsoever in that
 case).
+
+**Floating (into darkness).**
+[Gobject docs](https://docs.gtk.org/gobject/floating-refs.html) mention the
+following about floating references (i.e. transfer `floating`);
+
+> Floating references are a C convenience API and should not be used in modern
+GObject code. Language bindings in particular find the concept highly
+problematic, as floating references are not identifiable through annotations,
+...
+
+Indeed, by the time `floating` makes it into the parsed annotation, it has
+become `none`.  And in case of a "factory" `some_widget_new()`, `floating`
+behaves more like `full` as the caller must "take ownership" to avoid a leak. So
+a "floating" `none` is quite different from a "real" `none` (e.g. "getter"
+method).  But no way to know from annotation data.  So, in case of `none`, an
+object wrapper always `ref_sink()`s.  If it was floating, it has taken suitable
+ownership.  If it was really none, then it is now managing an extra refcount.
+And in either case, it will release/decrement upon destruction.  Essentially,
+this follows the recommendation given in referenced docs.  In practice, it
+actually Just Works.
+
+It gets really tricky when this is combined with e.g. lists. So what does `none`
+mean in this case (in annotation)?  In the worst case, the contained elements
+might actually be floating, so one would have to go through the list and
+`ref_sink` them all (un)conditionally?  Suffice it to say, no such "automagic"
+is handled/injected by any wrapper code.  Fortunately, at this time there does
+not seem to be such a "multiple factory" API. Even if there were, then in
+practice the calling code is likely to loop over the list and access the
+elements. The ensuing C++ wrappers (even if existing only briefly) would then
+effectively `ref_sink()`, so again we are ok.  And last but not least, by the
+above quoted recommendation, there should be no such new tricky API coming
+along.  So, again, it Just Works.  If needed, any such old or new API can and
+should be handled by custom overrides.
+
+**Boxed (by darkness).**
+This refers to so-called "plain records" which are "C structs" with no
+registered `GType` (referred to as "C boxed" types in `cppgir` code), e.g.
+`GOptionEntry` or `GstMapInfo`.  While their fields may be described in
+annotations, there is no information regarding the "ownership" of any data
+(which may even vary upon context).  In particular, also no way to create/free.
+This corresponds with their frequent stack-allocated use in C code in typically
+"low-level" API which is usually not considered "binding friendly".  Based on
+the mild assumption that 0-initialized data makes a valid instance, they are
+treated somewhat similar to (GType) boxed types and as such can be used in some
+limited (function call) situations.  Any improvement beyond that is likely to
+remain in the purview of overrides.
+
 
 ### WORKAROUNDS
 
