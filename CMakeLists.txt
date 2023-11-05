@@ -265,6 +265,9 @@ if (GST_FOUND AND PLAIN_API)
     endforeach ()
     target_link_libraries(example-gst PRIVATE ${GST_LDFLAGS})
     target_compile_options(example-gst PRIVATE ${GST_CFLAGS})
+    # a lot of class methods are wrapped these days, so there is some overlap
+    # however, no class implementation is used here, so arrange for suppression
+    target_compile_definitions(example-gst PRIVATE GI_CLASS_IMPL_PRAGMA=1)
     set_property(TARGET example-gst PROPERTY CXX_STANDARD 14)
     if (NEEDS_LARGE_GOT)
         set_property(SOURCE ${GENERATED_DIR}/gst/gst.cpp APPEND PROPERTY COMPILE_OPTIONS "-mxgot")
