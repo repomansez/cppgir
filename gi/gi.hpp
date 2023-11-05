@@ -1,7 +1,7 @@
 #ifndef GI_HPP
 #define GI_HPP
 
-#define GI_VERSION_MAJAOR (1)
+#define GI_VERSION_MAJAOR (2)
 #define GI_VERSION_MINOR (0)
 #define GI_VERSION_MICRO (0)
 

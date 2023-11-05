@@ -5,7 +5,7 @@ endif ()
 if (POLICY CMP0069)
     cmake_policy(SET CMP0069 NEW)
 endif ()
-project(cppgir VERSION 1.0.0)
+project(cppgir VERSION 2.0.0)
 
 include(GNUInstallDirs)
 include(CTest)
