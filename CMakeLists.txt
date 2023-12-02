@@ -94,6 +94,7 @@ add_executable(cppgir tools/cppgir.cpp
     tools/function.cpp tools/function.hpp
     tools/repository.cpp tools/repository.hpp
     tools/common.hpp)
+target_link_libraries(cppgir Boost::boost)
 target_compile_definitions(cppgir PRIVATE
     -DDEFAULT_GIRPATH=${GI_DEFAULT_GIRPATH})
 if (BUILD_EMBED_IGNORE)
