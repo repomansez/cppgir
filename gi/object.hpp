@@ -583,7 +583,7 @@ public:
       : property_proxy(owner, owner.find_property(name, true))
   {}
 
-  void set(T v) { object_.set_property(pspec_, v); }
+  void set(T v) { object_.set_property(pspec_, std::move(v)); }
 
   self &operator=(T v)
   {
