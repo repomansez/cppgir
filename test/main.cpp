@@ -204,6 +204,7 @@ public:
   DECLARE_PROPERTY(object, Object)
   DECLARE_PROPERTY(choice, CppEnum)
   DECLARE_PROPERTY(flags, CppFlags)
+  DECLARE_PROPERTY(error, GLib::Error)
 
   DECLARE_SIGNAL(
       to_int, int(Derived, Object, bool, gboolean, const std::string &))
@@ -1987,6 +1988,11 @@ test_property()
   w.property_present().set(true);
   w.property_choice().set(CppEnum::VALUE_0);
   w.property_flags().set(CppFlags::VALUE_0);
+  // boxed property
+  GQuark domain = g_quark_from_string("test-domain");
+  auto error = GLib::Error::new_literal(domain, 1, "msg");
+  w.property_error().set(error.copy());
+  w.property_error().set(std::move(error));
 
   const Derived cw = w;
   assert(cw.property_number().get() == 7);

@@ -86,6 +86,7 @@ struct _GICppExample
   gboolean present;
   CEnum enumvalue;
   CFlags flagsvalue;
+  GError *error;
   gint itf_number;
 };
 
@@ -136,6 +137,9 @@ gi_cpp_example_get_property (GObject * object, guint prop_id, GValue * value,
     case PROP_FLAGS:
       g_value_set_flags (value, ex->flagsvalue);
       break;
+    case PROP_ERROR:
+      g_value_set_boxed (value, ex->error);
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -173,6 +177,11 @@ gi_cpp_example_set_property (GObject * object, guint prop_id, const GValue * val
     case PROP_FLAGS:
       ex->flagsvalue = g_value_get_flags (value);
       break;
+    case PROP_ERROR:
+      if (ex->error)
+        g_error_free(ex->error);
+      ex->error = g_value_dup_boxed(value);
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -187,6 +196,8 @@ gi_cpp_example_finalize (GObject * object)
   g_free (ex->data);
   if (ex->obj)
     g_object_unref (ex->obj);
+  if (ex->error)
+    g_error_free(ex->error);
 
   G_OBJECT_CLASS (parent_class)->finalize (object);
 }
@@ -241,6 +252,10 @@ gi_cpp_example_class_init (GICppExampleClass * klass)
       g_param_spec_flags (NAME_FLAGS, "Flags", "Flags",
           GI_CPP_TYPE_FLAGS, FLAG_VALUE_0,
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
+
+  g_object_class_install_property (gobject_class, PROP_ERROR,
+      g_param_spec_boxed (NAME_ERROR, "Error", "Error",
+          G_TYPE_ERROR, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
   example_signals[EXAMPLE_TO_INT] =
       g_signal_new ("to-int", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,

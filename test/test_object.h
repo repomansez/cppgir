@@ -50,7 +50,8 @@ enum {
   PROP_PRESENT,
   PROP_ENUM,
   PROP_FLAGS,
-  PROP_LAST = PROP_FLAGS
+  PROP_ERROR,
+  PROP_LAST = PROP_ERROR
 };
 
 #define NAME_NUMBER "number"
@@ -60,6 +61,7 @@ enum {
 #define NAME_OBJECT "object"
 #define NAME_ENUM "choice"
 #define NAME_FLAGS "flags"
+#define NAME_ERROR "error"
 
 #define NAME_INUMBER "itf-number"
 
