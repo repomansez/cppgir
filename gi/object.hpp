@@ -467,7 +467,8 @@ public:
     guint id;
     GQuark detail;
     if (!g_signal_parse_name(signal.c_str(), gobj_type_(), &id, &detail, true))
-      detail::try_throw(std::out_of_range("unknown signal name: " + signal));
+      detail::try_throw(std::out_of_range(std::string("unknown signal name: ") +
+                                          detail::make_string(signal.c_str())));
 
     detail::Value values[] = {detail::Value(*this),
         detail::signal_arg<Args, DECAY>::make(std::forward<Args>(args))...};
@@ -535,8 +536,8 @@ public:
   typedef CppSig function_type;
   typedef detail::connectable<function_type> slot_type;
 
-  signal_proxy(Base owner, const gi::cstring_v name)
-      : object_(owner), name_(name)
+  signal_proxy(Base owner, gi::cstring name)
+      : object_(owner), name_(std::move(name))
   {}
 
   template<typename Functor>
@@ -601,7 +602,7 @@ public:
   signal_proxy<void(Base, ParamSpec)> signal_notify() const
   {
     return signal_proxy<void(Base, ParamSpec)>(
-        object_, gi::cstring_v("notify::") + pspec_.name_());
+        object_, gi::cstring_v("notify::") + gi::cstring_v(pspec_.name_()));
   }
 };
 
