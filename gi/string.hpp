@@ -749,10 +749,17 @@ struct converter<From, detail::cstr<transfer_full_t>,
 
 // to a typical string(_view) case
 // (avoid conflict with above)
+// the traits_type (tries to) restricts this to std::string(_view)
+// not doing so might conveniently allow conversion to other types as well.
+// however, this would also allow e.g. QByteArray, which comes with an operator+
+// in global namespace (also selected by non-ADL lookup),
+// which then results in ambiguous overload
+// (with the operator+ that is provided above)
 template<typename Transfer, typename To>
 struct converter<detail::cstr<Transfer>, To,
     typename std::enable_if<
         !std::is_base_of<detail::String, To>::value &&
+        !std::is_same<typename To::traits_type, void>::value &&
         std::is_constructible<To, const char *, size_t>::value>::type>
     : public converter_base<detail::cstr<Transfer>, To>
 {
