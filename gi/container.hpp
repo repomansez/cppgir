@@ -1499,10 +1499,20 @@ public:
         std::true_type, std::false_type>::type;
 
     // check Cpp type compatibility
+    // this could be triggered on non-complete V, in which case
+    // std::is_convertible is undefined, so guard that approach
+    template<typename V, bool Complete = false>
+    struct is_acceptable_helper : public std::integral_constant<bool, false>
+    {};
+
     template<typename V>
-    using is_acceptable =
-        typename std::conditional<std::is_convertible<V, ValueCppType>::value,
-            std::true_type, std::false_type>::type;
+    struct is_acceptable_helper<V, true>
+        : public std::is_convertible<V, ValueCppType>
+    {};
+
+    template<typename V>
+    using is_acceptable = typename is_acceptable_helper<V,
+        traits::is_type_complete<V>::value>::type;
 
     // likewise, deal with const variations on e.g. char**
     // (as char* can be converted to const char*)
