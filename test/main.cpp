@@ -1091,7 +1091,7 @@ test_collection()
     auto uac = unwrap(std::move(ac), transfer_none);
     assert(rc == uac);
     for (int i : {0, 1})
-      assert(uac[i] = a[i]);
+      assert(uac[i] == a[i]);
     ac = wrap_to<decltype(ac)>(uac, a.size(), transfer_none);
     assert(ac.gobj_() == uac);
   }
@@ -1107,7 +1107,7 @@ test_collection()
     assert(!ac);
     assert(rc == uac);
     for (int i : {0, 1})
-      assert(uac[i] = a[i]);
+      assert(uac[i] == a[i]);
     // transfer full to ac again
     ac = wrap_to<decltype(ac)>(uac, a.size(), transfer_full);
     assert(ac.gobj_() == uac);
