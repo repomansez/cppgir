@@ -34,6 +34,18 @@ cast_ref(T &&el, std::false_type)
   return std::move(el);
 }
 
+// std::iterator may be deprecated, but it is still handy
+// so replicate it here to avoid deprecation warnings
+template<typename Category, typename T, typename Distance = std::ptrdiff_t,
+    typename Pointer = T *, typename Reference = T &>
+struct iterator
+{
+  using iterator_category = Category;
+  using value_type = T;
+  using difference_type = Distance;
+  using pointer = Pointer;
+  using reference = Reference;
+};
 namespace _traits
 {
 template<typename T>
@@ -448,8 +460,7 @@ protected:
 
 public:
   class const_iterator
-      : public std::iterator<std::input_iterator_tag, const_value_type,
-            std::ptrdiff_t, const_value_type *, const_value_type &>
+      : public detail::iterator<std::input_iterator_tag, const_value_type>
   {
     using self_type = const_iterator;
 
@@ -768,8 +779,7 @@ public:
   static constexpr bool is_glist = std::is_same<ListType, ::GList>::value;
 
   template<typename value_t>
-  class iterator_t : public std::iterator<std::forward_iterator_tag, value_t,
-                         std::ptrdiff_t, value_t *, value_t &>
+  class iterator_t : public detail::iterator<std::forward_iterator_tag, value_t>
   {
     using self_type = iterator_t;
     friend class CollectionBase;
