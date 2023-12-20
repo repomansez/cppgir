@@ -1736,8 +1736,7 @@ public:
         make_function(options, def, name);
     }
 
-    // NOTE explicit move because of subtype
-    return std::move(def);
+    return def;
   }
 
   FunctionDefinition process(const pt::ptree::value_type *entry,
@@ -1773,7 +1772,7 @@ public:
         }
       }
 
-      auto &&def = process();
+      auto def = process();
       // only trigger remove on callback as such has a top-level GIR entry
       // whereas e.g. a method does not
       // (and its name might conflict/match a top-level one)
@@ -1781,7 +1780,7 @@ public:
 
       out << oss_decl.str() << std::endl;
       impl << oss_impl.str() << std::endl;
-      return std::move(def);
+      return def;
     } catch (std::runtime_error &ex) {
       auto err = fmt::format("// FAILURE on {}; {}", func.c_id, ex.what());
       out << err << std::endl;
