@@ -626,9 +626,13 @@ struct cb_arg_handler<CppArg,
       const Transfer &, const ArgTrait &) noexcept
   {
     using ct = typename arg_traits<ArgTrait>::custom_type;
+    // setup shared pointer to userdata with destroy as Deleter
     auto sp = destroy ? std::shared_ptr<void>(userdata, destroy) : nullptr;
+    // keep userdata/destroy alive as long as lambda handler
     auto h = [cb, userdata, destroy = std::move(destroy)](
                  auto &&...args) -> decltype(auto) {
+      // avoid unused warning
+      (void)destroy;
       // original callback type CType should match deduced handler_cb_tpe
       // but let's make sure as usual
       return ct::handler(std::forward<decltype(args)>(args)...,
