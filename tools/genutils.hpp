@@ -7,6 +7,7 @@
 #include <regex>
 #include <set>
 #include <string>
+#include <sstream>
 
 class skip : public std::runtime_error
 {
