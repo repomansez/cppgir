@@ -471,6 +471,9 @@ Of course, your mileage may vary, depending on usage of "boxed types" as well
 as use of (type deduction) `auto` versus explicit type specification.
 Some `_Ref` types may have to be used instead here or there, as well as possibly
 some `std::move` on "owning" variants (unless overall boxed copy is enabled).
+For reasons of consistency and to avoid collision with generated methods,
+some more "custom methods" may have had `_` appended
+(e.g. `CBoxed::allocate_()`).
 
 
 ## BUGS AND LIMITATIONS
