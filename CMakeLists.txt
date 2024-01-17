@@ -33,6 +33,7 @@ option(EXAMPLES_DL "use dynamic symbol load in examples" OFF)
 option(INTERNAL_EXPECTED "use internal expected-lite" ON)
 set(BUILD_FMT AUTO CACHE STRING "format library")
 set_property(CACHE BUILD_FMT PROPERTY STRINGS AUTO FMTLIB STDFORMAT)
+set(GIR_DIR ${CMAKE_INSTALL_FULL_DATADIR} CACHE STRING "extra GIR search directory")
 
 ## CONTENT ##
 
@@ -84,9 +85,6 @@ else ()
 endif ()
 set(GI_IGNORE_FILE_INSTALL_DIR ${CMAKE_INSTALL_FULL_DATADIR}/${PROJECT_NAME})
 
-# add fixed fallback search places
-set(GI_DEFAULT_GIRPATH "/usr/${CMAKE_INSTALL_DATADIR}:/usr/local/${CMAKE_INSTALL_DATADIR}")
-
 add_executable(cppgir tools/cppgir.cpp
     tools/genbase.cpp tools/genbase.hpp
     tools/genns.cpp tools/genns.hpp
@@ -95,8 +93,16 @@ add_executable(cppgir tools/cppgir.cpp
     tools/repository.cpp tools/repository.hpp
     tools/common.hpp)
 target_link_libraries(cppgir Boost::boost)
-target_compile_definitions(cppgir PRIVATE
-    -DDEFAULT_GIRPATH=${GI_DEFAULT_GIRPATH})
+if (UNIX)
+    # add fixed fallback search places
+    set(GI_DEFAULT_GIRPATH "/usr/${CMAKE_INSTALL_DATADIR}:/usr/local/${CMAKE_INSTALL_DATADIR}")
+    target_compile_definitions(cppgir PRIVATE
+        -DDEFAULT_GIRPATH=${GI_DEFAULT_GIRPATH}
+        -DGI_GIR_DIR=${GIR_DIR}
+        -DGI_DATA_DIR=${CMAKE_INSTALL_FULL_DATADIR}/gir-1.0
+        -DGI_DEF_DIR=/usr/share/gir-1.0
+    )
+endif ()
 if (BUILD_EMBED_IGNORE)
     # generate embedded ignore data
     configure_file(tools/ignore.hpp.in tools/ignore.hpp @ONLY)

@@ -280,13 +280,11 @@ main(int argc, char *argv[])
   std::vector<std::string> girdirs;
 
   // collect ignore files
-  addsplit(ignore_files, fpath_ignore);
-  fpath_ignore.clear();
+  auto fpath_ignore_env = std::move(fpath_ignore);
   // suppress files
-  addsplit(suppress_files, fpath_suppress);
-  fpath_suppress.clear();
+  auto fpath_suppress_env = std::move(fpath_suppress);
   // GIR path
-  addsplit(girdirs, gir_path);
+  auto gir_path_env = std::move(gir_path);
 
   { // basic command line processing
     // assemble help description
@@ -347,13 +345,36 @@ Supported options and environment variables
     return 0;
   }
 
+  // collect some more files
+  addsplit(ignore_files, fpath_ignore);
+  addsplit(suppress_files, fpath_suppress);
+  addsplit(girdirs, gir_path);
+
+  // add env specified
+  addsplit(ignore_files, fpath_ignore_env);
+  addsplit(suppress_files, fpath_suppress_env);
+  addsplit(girdirs, gir_path_env);
+
   // level
   if (debug_level > 0)
     _loglevel = (Log)debug_level;
 
   // system default
   {
-    // gobject-introspection uses XDG_DATA_DIRS
+    const char PATH_SEP = '/';
+    // gobject-introspection considers XDG_DATA_HOME first
+    auto xdg_data_home = wrap(getenv("XDG_DATA_HOME"));
+    if (xdg_data_home.empty()) {
+      xdg_data_home = wrap(getenv("HOME"));
+      if (!xdg_data_home.empty()) {
+        if (xdg_data_home.back() != PATH_SEP)
+          xdg_data_home += PATH_SEP;
+        xdg_data_home += fmt::format(".local{}share", PATH_SEP);
+      }
+    }
+    if (!xdg_data_home.empty())
+      girdirs.push_back(xdg_data_home);
+    // gobject-introspection uses XDG_DATA_DIRS next
     auto xdg_data_dirs = wrap(getenv("XDG_DATA_DIRS"));
     std::vector<std::string> default_gir_dirs;
     addsplit(default_gir_dirs, xdg_data_dirs);
@@ -363,7 +384,6 @@ Supported options and environment variables
       addsplit(default_gir_dirs, GI_STRINGIFY(DEFAULT_GIRPATH));
 #endif
     for (auto &d : default_gir_dirs) {
-      const char PATH_SEP = '/';
       if (d.back() != PATH_SEP)
         d += PATH_SEP;
       d += "gir-1.0";
