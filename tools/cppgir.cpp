@@ -371,13 +371,19 @@ Supported options and environment variables
     }
   }
 
+  // extra GIR paths that gobject-introspection considers
+#ifdef GI_GIR_DIR
+  girdirs.push_back(GI_STRINGIFY(GI_GIR_DIR));
+#endif
+#ifdef GI_DATA_DIR
+  girdirs.push_back(GI_STRINGIFY(GI_DATA_DIR));
+#endif
+#ifdef GI_DEF_DIR
+  girdirs.push_back(GI_STRINGIFY(GI_DEF_DIR));
+#endif
+
   for (auto &&d : girdirs)
     logger(Log::DEBUG, "extending GIR path " + d);
-
-  // collect some more files
-  addsplit(ignore_files, fpath_ignore);
-  addsplit(suppress_files, fpath_suppress);
-  addsplit(girdirs, gir_path);
 
   // system default
   if (!GI_DEFAULT_IGNORE.empty())
