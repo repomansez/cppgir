@@ -129,10 +129,13 @@ Repository::add(const key_type &girname, const mapped_type::tree_type &n)
   auto it = self.index.find(qualified);
   bool registered = false;
 
-  if (it != self.index.end()) {
+  if (girname.empty()) {
+    // should not make it here
+    assert(false);
+  } else if (it != self.index.end()) {
     auto &e = it->second;
     // merge in tree data for predefined
-    if (e.info->flags & TYPE_PREDEFINED) {
+    if (e.info && (e.info->flags & TYPE_PREDEFINED)) {
       e.tree = std::make_unique<mapped_type::tree_type>(n);
     } else {
       throw std::runtime_error(
