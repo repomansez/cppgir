@@ -1271,7 +1271,10 @@ public:
       const auto &name = get_name(n.second, std::nothrow);
       auto &el = n.first;
       // redirect to oblivion
-      if (ctx.match_ignore.matches(ns, el, {name})) {
+      // empty name might originate from a glib:boxed with glib:name attribute
+      // discard those as well, as that is a glib type without C-type
+      // (which are not really useful in our situation)
+      if (name.empty() || ctx.match_ignore.matches(ns, el, {name})) {
         logger(Log::INFO, "ignoring {} {}", el, name);
       } else {
         ctx.repo.add(name, n);
