@@ -119,9 +119,34 @@ public:
   std::vector<std::string> get_dependencies() const { return deps_; }
 
 private:
-  static std::string make_declare(
-      bool decl_ctype, const std::string &cpptype, const std::string &ctype)
+  // in most cases no problems arise if both M1.SomeName and M2.SomeOtherName
+  // both map to GSomeName
+  // but some generated code, like declare_XXX template specialization assumes
+  // a 1-to-1 mapping, as should be the case in with sane GIR
+  // however, if the latter are somehow not sane, then duplicate definitions
+  // might arise (ODR and all that), although it *really is* a GIR bug
+  //
+  // so try to mitigate that here
+  // check that only 1 (qualified) girname/cppname claims/maps to a ctype
+  void check_odr(const std::string &cpptype, const std::string &ctype) const
   {
+    // verify this ctype has not been seen before
+    // a particular ctype can only be defined/claimed by one GIR symbol
+    // (in one module), otherwise lots of things will go wrong
+    // GIRs also have an "alias" concept, so that should be used instead
+    auto conflict = ctx.repo.check_odr(cpptype, ctype);
+    if (!conflict.empty()) {
+      throw std::runtime_error(
+          fmt::format("{} maps to {}, already claimed by {};\n"
+                      "Please verify/fix GIRs and/or add ignore as needed.",
+              cpptype, ctype, conflict));
+    }
+  }
+
+  std::string make_declare(bool decl_ctype, const std::string &cpptype,
+      const std::string &ctype) const
+  {
+    check_odr(cpptype, ctype);
     return fmt::format(
         "template<> struct declare_{}_of<{}>\n{{ typedef {} type; }}; ",
         (decl_ctype ? "ctype" : "cpptype"), (decl_ctype ? cpptype : ctype),
