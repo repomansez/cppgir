@@ -1865,9 +1865,13 @@ process_element_function(GeneratorContext &_ctx, const std::string _ns,
                     : get_attribute(node,
                           kind == EL_CALLBACK ? AT_CTYPE : AT_CIDENTIFIER);
   func.c_id = (kind == EL_VIRTUAL_METHOD) ? klasstype + "::" + c_name : c_name;
+  // global qualifier needed as c_name might otherwise resolve wrongly
+  // e.g. if g_mkdir is macro to mkdir (and resolve to namespaced mkdir)
+  std::string qualifier =
+      (kind == EL_FUNCTION || kind == EL_METHOD) ? "::" : "";
   func.functionexp = kind == EL_VIRTUAL_METHOD
                          ? fmt::format("get_struct_()->{}", c_name)
-                         : c_name;
+                         : qualifier + c_name;
 
   func.throws = get_attribute<int>(node, AT_THROWS, 0);
   func.shadows = get_attribute(node, AT_SHADOWS, "");
