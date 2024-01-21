@@ -52,6 +52,16 @@ Gio:function:g_networking_init
 Gio:method:g_io_module_(load|unload)
 Gio:function:g_io_module_query
 
+# private parts of the above; these should not make into the GIRs
+# but they might if gobject-introspection was built with embedded glib (meson wrapper)
+GModule:constant:MODULE_IMPL_.*
+GLib:constant:TRACE_.*
+GLib:function:trace_.*
+GLib:function:set_prgname_once
+Gio:function:to_rrtype
+Gio:class:ThreadedResolver
+GObject:bitfield:IOCondition
+
 # Gst
 Gst:constant:ERROR_SYSTEM
 Gst:callback:DebugFuncPtr
