@@ -6,8 +6,6 @@
 
 #include <glib-object.h>
 #include <glib.h>
-// not mentioned in gir, but needs to be included for some parts
-#include <glib/gstdio.h>
 
 namespace gi
 {
