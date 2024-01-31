@@ -1369,6 +1369,18 @@ public:
       return make_conditional_include(fpath, false);
     };
 
+    auto add_stub_define = [this](bool impl, bool begin) {
+      auto nsu = toupper(ns);
+      auto infix = impl ? "IMPL_" : "";
+      auto suffix = begin ? "BEGIN" : "END";
+      auto macro = fmt::format("GI_INCLUDE_{}{}_{}", infix, nsu, suffix);
+      // avoid deprecated warning floods
+      auto guard = begin ? GI_DISABLE_DEPRECATED_WARN_BEGIN
+                         : GI_DISABLE_DEPRECATED_WARN_END;
+      // also allow for custom/override tweak
+      return fmt::format("{}\n\n#ifdef {}\n{}\n#endif", guard, macro, macro);
+    };
+
     auto h_ns = tolower(ns) + ".hpp";
     auto h_ns_impl = tolower(ns) + "_impl.hpp";
 
@@ -1421,8 +1433,8 @@ public:
     nsh << add_stub_include("_setup_post.hpp") << std::endl;
     nsh << std::endl;
 
-    // no deprecated warning floods
-    nsh << GI_DISABLE_DEPRECATED_WARN_BEGIN << std::endl;
+    // guard begin
+    nsh << add_stub_define(false, true) << std::endl;
     nsh << std::endl;
 
     // various basic declaration parts
@@ -1442,8 +1454,8 @@ public:
     nsh << add_stub_include("_extra_def.hpp") << std::endl;
     // user supplied
     nsh << add_stub_include("_extra.hpp") << std::endl;
-    // end deprecated warn
-    nsh << GI_DISABLE_DEPRECATED_WARN_END << std::endl;
+    // guard end
+    nsh << add_stub_define(false, false) << std::endl;
     nsh << std::endl;
     // include implementation header in inline case
     nsh << "#if defined(GI_INLINE) || defined(GI_INCLUDE_IMPL)" << std::endl;
@@ -1455,8 +1467,8 @@ public:
     // include declaration
     nsh_impl << make_include(h_ns, true) << std::endl;
     nsh_impl << std::endl;
-    // warn disable begin
-    nsh_impl << GI_DISABLE_DEPRECATED_WARN_BEGIN << std::endl;
+    // guard begin
+    nsh_impl << add_stub_define(true, true) << std::endl;
     nsh_impl << std::endl;
     // lib helper for symbol load
     nsh_impl << make_include(h_libs, true) << std::endl;
@@ -1474,8 +1486,8 @@ public:
     // user supplied
     nsh_impl << add_stub_include("_extra_impl.hpp") << std::endl;
     nsh_impl << std::endl;
-    // warn disable end
-    nsh_impl << GI_DISABLE_DEPRECATED_WARN_END << std::endl;
+    // guard end
+    nsh_impl << add_stub_define(false, true) << std::endl;
     nsh_impl << std::endl;
 
     // a convenience cpp for non-inline
