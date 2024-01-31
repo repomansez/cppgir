@@ -33,7 +33,7 @@ option(EXAMPLES_DL "use dynamic symbol load in examples" OFF)
 option(INTERNAL_EXPECTED "use internal expected-lite" ON)
 set(BUILD_FMT AUTO CACHE STRING "format library")
 set_property(CACHE BUILD_FMT PROPERTY STRINGS AUTO FMTLIB STDFORMAT)
-set(GIR_DIR ${CMAKE_INSTALL_FULL_DATADIR} CACHE STRING "extra GIR search directory")
+set(GIR_DIR ${CMAKE_INSTALL_FULL_DATADIR}/gir-1.0 CACHE STRING "extra GIR search directory")
 
 ## CONTENT ##
 
