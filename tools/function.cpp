@@ -30,6 +30,7 @@ struct FunctionGenerator : public GeneratorBase
   // tweak debug level upon error
   bool ignored = false;
   bool introspectable = true;
+  bool allow_deprecated = false;
 
   // also detect various function generation alternatives
   enum class opt_except {
@@ -100,9 +101,10 @@ struct FunctionGenerator : public GeneratorBase
 public:
   FunctionGenerator(GeneratorContext &_ctx, const std::string _ns,
       const ElementFunction &_func, const std::string &_klass,
-      const std::string &_klasstype, std::set<std::string> &_deps)
+      const std::string &_klasstype, std::set<std::string> &_deps,
+      bool _allow_deprecated = false)
       : GeneratorBase(_ctx, _ns), func(_func), kind(func.kind), klass(_klass),
-        klasstype(_klasstype), deps(_deps)
+        klasstype(_klasstype), deps(_deps), allow_deprecated(_allow_deprecated)
   {
     assert(func.name.size());
     assert(func.kind.size());
@@ -192,7 +194,7 @@ public:
       auto deprecated = get_attribute<int>(node, AT_DEPRECATED, 0);
       if (ctx.match_ignore.matches(ns, kind, {func.name, func.c_id}))
         throw skip("marked ignore", skip::IGNORE);
-      if (deprecated)
+      if (deprecated && !allow_deprecated)
         throw skip("deprecated", skip::IGNORE);
       // there are a few nice-to-have in this case (e.g. some _get_source)
       // so let's try anyway but not complain too much if it goes wrong
@@ -1852,7 +1854,7 @@ FunctionDefinition
 process_element_function(GeneratorContext &_ctx, const std::string _ns,
     const pt::ptree::value_type &entry, std::ostream &out, std::ostream &impl,
     const std::string &klass, const std::string &klasstype,
-    std::set<std::string> &deps)
+    std::set<std::string> &deps, bool allow_deprecated)
 {
   ElementFunction func;
 
@@ -1878,7 +1880,8 @@ process_element_function(GeneratorContext &_ctx, const std::string _ns,
   func.lib_symbol =
       (kind == EL_FUNCTION || kind == EL_METHOD || kind == EL_CONSTRUCTOR);
 
-  FunctionGenerator gen(_ctx, _ns, func, klass, klasstype, deps);
+  FunctionGenerator gen(
+      _ctx, _ns, func, klass, klasstype, deps, allow_deprecated);
   return gen.process(&entry, nullptr, out, impl);
 }
 

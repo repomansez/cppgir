@@ -208,7 +208,6 @@ Repository::add(const key_type &girname, const mapped_type::tree_type &n)
       // (some at least, in case of opaque struct)
       if (disguised)
         flags = -1;
-      auto deprecated = get_attribute<int>(node, AT_DEPRECATED, 0);
       // cairo is notable foreign example
       // structs are typically opaque, with custom _create, _copy,
       // _destroy
@@ -216,7 +215,7 @@ Repository::add(const key_type &girname, const mapped_type::tree_type &n)
       // (and then only filter by ignore and allow custom declaration of
       // above functions in the boxed system)
       auto foreign = get_attribute<int>(node, AT_FOREIGN, 0);
-      if (deprecated || (foreign && !registered))
+      if (foreign && !registered)
         flags = -1;
     }
 

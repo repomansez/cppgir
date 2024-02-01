@@ -89,6 +89,7 @@ class NamespaceGeneratorImpl : private GeneratorBase, public NamespaceGenerator
   pt::ptree tree_;
   // helper exp
   std::regex re_unqualify_;
+  bool allow_deprecated_{};
 
 public:
   NamespaceGeneratorImpl(GeneratorContext &ctx, const std::string &filename)
@@ -468,7 +469,7 @@ private:
       std::set<std::string> &deps) const
   {
     return ::process_element_function(
-        ctx, ns, entry, out, impl, klass, klasstype, deps);
+        ctx, ns, entry, out, impl, klass, klasstype, deps, allow_deprecated_);
   }
 
   // unqualify (current ns qualifed) type
@@ -1254,10 +1255,13 @@ GI_INLINE_DECL std::vector<const char*> _libs()
 public:
   std::string process_tree(const std::vector<std::string> &dep_headers)
   {
-    logger(Log::INFO, "processing namespace {}", ns);
+    logger(Log::INFO, "processing namespace {} {}", ns, version_);
     // set state for ns processing
     ctx.repo.set_ns(ns);
     File::set_root(ctx.options.rootdir);
+
+    // check if deprecated should pass for this ns
+    allow_deprecated_ = ctx.match_ignore.matches("deprecated", ns, {version_});
 
     // optionally process libs
     auto h_libs = ctx.options.dl ? process_libs() : "";
@@ -1269,6 +1273,9 @@ public:
     // also gather alias/type info
     entry_processor proc_index = [&](const pt::ptree::value_type &n) {
       const auto &name = get_name(n.second, std::nothrow);
+      auto deprecated = get_attribute<int>(n.second, AT_DEPRECATED, 0);
+      if (deprecated && !allow_deprecated_)
+        return;
       auto &el = n.first;
       // redirect to oblivion
       // empty name might originate from a glib:boxed with glib:name attribute
@@ -1303,9 +1310,6 @@ public:
     File functions_impl(ns, h_functions_impl);
 
     entry_processor proc_pass_1 = [&](const pt::ptree::value_type &n) {
-      auto deprecated = get_attribute<int>(n.second, AT_DEPRECATED, 0);
-      if (deprecated)
-        return;
       auto &el = n.first;
       if (el == EL_ENUM && visit_ok(n)) {
         process_element_enum(n, enums, nullptr);
