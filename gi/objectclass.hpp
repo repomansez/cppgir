@@ -572,7 +572,8 @@ protected:
       const ObjectClass::ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
-      : Interfaces(instance_type_t::get_type_())...,
+      : Interfaces(instance_type_t::get_type_(),
+            gpointer(make_type_init_data<Interfaces, SubClass>()))...,
         BaseClass(sub, base, klassname,
             {&ClassDef::class_init, make_type_init_data<ClassDef, SubClass>(),
                 &node},
