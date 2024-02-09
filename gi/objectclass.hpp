@@ -1033,7 +1033,11 @@ class ref_ptr : public std::unique_ptr<T, ObjectDeleter<T>>
   typedef typename T::baseclass_type baseclass_type;
 
 public:
-  ref_ptr(T *ptr = nullptr) : super(ptr) {}
+  ref_ptr(T *ptr = nullptr, bool own = true) : super(ptr)
+  {
+    if (ptr && !own)
+      g_object_ref(ptr->gobj_());
+  }
 
   ref_ptr(ref_ptr &&other) = default;
   ref_ptr(const ref_ptr &other) : super(nullptr)
@@ -1059,6 +1063,7 @@ template<typename T, typename... Args>
 ref_ptr<T>
 make_ref(Args &&...args)
 {
+  // move ownership of ref acquired during creation
   return ref_ptr<T>(new T(std::forward<Args>(args)...));
 }
 
@@ -1072,8 +1077,8 @@ ref_ptr_cast(Object ob)
     if (instance) {
       auto obj = dynamic_cast<T *>(instance);
       if (obj) {
-        g_object_ref(ob.gobj_());
-        return ref_ptr<T>(obj);
+        // arrange to obtain an extra ref
+        return ref_ptr<T>(obj, false);
       }
     }
   }
