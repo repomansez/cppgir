@@ -151,6 +151,44 @@ public:
   }
 };
 
+// other part based on gtkmm builder example
+namespace Gio = gi::repository::Gio;
+
+class ExampleWindow : public Gtk::impl::WindowImpl
+{
+  using self_type = ExampleWindow;
+
+public:
+  ExampleWindow(Gtk::Window base, Gtk::Builder builder)
+      : Gtk::impl::WindowImpl(base, this)
+  {
+    (void)builder;
+    auto actions = Gio::SimpleActionGroup::new_();
+    auto am = Gio::ActionMap(actions);
+    auto action = Gio::SimpleAction::new_("help");
+    action.signal_activate().connect(gi::mem_fun(&self_type::on_help, this));
+    am.add_action(action);
+    insert_action_group("win", actions);
+  }
+
+  void on_help(Gio::Action, GLib::Variant) { std::cout << "Help" << std::endl; }
+
+  static auto build()
+  {
+    const char *UIFILE = G_STRINGIFY(EXAMPLES_DIR) "/gtk-builder.ui";
+    const char *WINID = "window1";
+
+    auto builder = Gtk::Builder::new_();
+    builder.add_from_file(UIFILE);
+    if (false) {
+      // some compile checks
+      builder.get_object(WINID);
+      builder.get_object<Gtk::Window>(WINID);
+    }
+    return builder.get_object_derived<self_type>(WINID);
+  }
+};
+
 int
 main(int argc, char **argv)
 {
@@ -166,17 +204,23 @@ main(int argc, char **argv)
 
   // recommended general approach iso stack based
   // too much vmethod calling which is not safe for plain case
-  auto win = gi::make_ref<TreeViewFilterWindow>();
+  Gtk::Window win;
+  if (argc == 1) {
+    win = gi::make_ref<TreeViewFilterWindow>();
+  } else {
+    win = ExampleWindow::build();
+  }
   // TODO auto-handle arg ignore ??
 #ifdef GTK4
-  win->signal_close_request().connect([](Gtk::Window) {
+  win.signal_close_request().connect([](Gtk::Window) {
     loop.quit();
     return true;
   });
-  win->show();
+  win.show();
 #else
-  win->signal_destroy().connect([](Gtk::Widget) { loop.quit(); });
-  win->show_all();
+  win.signal_destroy().connect([](Gtk::Widget) { loop.quit(); });
+  win.show_all();
 #endif
+
   loop.run();
 }
