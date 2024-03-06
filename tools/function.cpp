@@ -1501,10 +1501,11 @@ public:
         if (symbol_name.size()) {
           std::string check_exp;
           if (options.except == opt_except::EXPECTED) {
-            check_exp = fmt::format("if (!{}) "
-                                    "gi::detail::make_unexpected(gi::detail::"
-                                    "missing_symbol_error({}))",
-                call_wrap_v, symbol_name);
+            check_exp =
+                fmt::format("if (!{}) "
+                            "return gi::detail::make_unexpected(gi::detail::"
+                            "missing_symbol_error({}))",
+                    call_wrap_v, symbol_name);
           } else if (options.except == opt_except::THROW) {
             check_exp = fmt::format(
                 "if (!{}) "
@@ -1644,7 +1645,7 @@ public:
           } else {
             // terminating ; added later
             def.post_call.push_back(
-                "if (error) gi::detail::make_unexpected (error)");
+                "if (error) return gi::detail::make_unexpected (error)");
           }
           break;
         case opt_except::GERROR: {
