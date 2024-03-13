@@ -112,6 +112,13 @@ public:
     assert(func.functionexp.size());
   }
 
+  static bool ends_with(std::string const &value, std::string const &ending)
+  {
+    if (ending.size() > value.size())
+      return false;
+    return std::equal(ending.rbegin(), ending.rend(), value.rbegin());
+  };
+
   void handle_skip(const skip &ex)
   {
     // we tried but it went wrong ...
@@ -1254,6 +1261,8 @@ public:
           p.callerallocates ? ",ca" : "");
     };
 
+    int callbacks = 0;
+    Parameter *callback = nullptr;
     for (auto &p : paraminfo) {
       try {
         auto &pinfo = p.second;
@@ -1326,8 +1335,39 @@ public:
           if (*p >= 0)
             referenced.insert(*p);
         array_sizes[pinfo.tinfo.length] = p.first;
+        // check if (single) callback parameter
+        if (flags & TYPE_CALLBACK) {
+          ++callbacks;
+          if (pinfo.closure < 0)
+            callback = &pinfo;
+        }
       } catch (skip &ex) {
         handle_skip(ex);
+      }
+    }
+
+    // userdata parameter may not be properly annotated
+    // (especially for functions considered not introspectable)
+    // so, in case of only 1 callback parameter, try to guess userdata
+    // (see also issue #85;
+    // only limited cases so far, e.g. g_bytes_new_with_free_func)
+    // as there is no way to guess the annotated scope,
+    // we either have to hope that at least that one is properly annotated,
+    // or alternatively let's only guess in specific circumstances
+    if (callbacks == 1 && callback &&
+        callback->tinfo.girname == GIR_GDESTROYNOTIFY &&
+        callback->scope == SCOPE_ASYNC) {
+      auto &e = *paraminfo.rbegin();
+      // check last parameter
+      auto &pinfo = e.second;
+      if ((pinfo.name == "data" || ends_with(pinfo.name, "_data")) &&
+          (pinfo.tinfo.girname == "gpointer")) {
+        // assign as userdata to single callback
+        callback->closure = e.first;
+        // callback->
+        referenced.insert(e.first);
+        logger(Log::DEBUG, "{}; guessed {} userdata parameter {}", func.c_id,
+            callback->name, pinfo.name);
       }
     }
 
@@ -1553,12 +1593,6 @@ public:
           }
         }
       }
-
-      auto ends_with = [](std::string const &value, std::string const &ending) {
-        if (ending.size() > value.size())
-          return false;
-        return std::equal(ending.rbegin(), ending.rend(), value.rbegin());
-      };
 
       // if userdata/closure not specified for a closure,
       // accept last parameter as userdata based on name
