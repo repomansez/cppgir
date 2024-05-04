@@ -211,6 +211,7 @@ main(int argc, char *argv[])
   bool dofullclass{};
   bool use_dl{};
   bool use_expected{};
+  bool const_method{};
   bool dump_ignore{};
   std::string gir_path;
 
@@ -242,6 +243,8 @@ main(int argc, char *argv[])
           make_parser(&use_dl)},
       {"expected", "GI_EXPECTED", "use expected<> return rather than exception",
           make_parser(&use_expected)},
+      {"const-method", "GI_CONST_METHOD", "generate const methods",
+          make_parser(&const_method)},
   };
 
   // optionally dump embedded ignore
@@ -434,6 +437,7 @@ Supported options and environment variables
   options.classfull = dofullclass;
   options.dl = use_dl;
   options.expected = use_expected;
+  options.const_method = const_method;
 
   logger(Log::INFO, "generating to directory {}", options.rootdir);
 
