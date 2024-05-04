@@ -127,15 +127,6 @@ wrap(const char *s)
 }
 
 static int
-getnumber(const char *s)
-{
-  auto v = getenv(s);
-  if (v)
-    return atoi(v);
-  return 0;
-}
-
-static int
 die(const std::string &desc, const std::string &msg = "")
 {
   std::cout << msg << std::endl << std::endl;
@@ -169,7 +160,8 @@ Option
 make_parser(bool *val)
 {
   auto h = [val](const char *v) {
-    *val = v ? getnumber(v) : true;
+    // no arg for command-line option, set to true in that case
+    *val = v ? atoi(v) : true;
     return true;
   };
   return {"", h};
