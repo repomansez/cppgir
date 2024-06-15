@@ -87,7 +87,7 @@ cppgir_args = []
 # adjust to options and situation
 if use_fmtlib.to_int() > 0
   cppgir_deps += [fmtlib_dep]
-elif
+else
   cppgir_overrides = ['cpp_std=c++20']
 endif
 
