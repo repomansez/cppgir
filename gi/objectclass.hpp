@@ -431,6 +431,9 @@ private:
       const repository::GObject::construct_params &params,
       const properties &props, gpointer instance = nullptr)
   {
+    // not good if provided instance already has associated C++ instance
+    g_return_if_fail(!instance || !ObjectClass::instance((GObject *)instance));
+
     GType gtype = register_type(
         parent, klassname, {class_init, nullptr, node}, itfs, props);
     itfs.clear();
@@ -644,7 +647,7 @@ protected:
   // where constructed instance is associated with provided object instance
   // (rather than the latter created as part of construction, as usual)
   // if klassname KlassName is specified,
-  // registered typename is GOBJECT__KlassName
+  // registered typename is GIOBJECT__KlassName
   template<typename SubClass>
   ObjectImpl(ObjectT instance, const SubClass *sub,
       const gi::cstring_v klassname = nullptr,
