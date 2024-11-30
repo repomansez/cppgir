@@ -6,6 +6,7 @@
 #define GTK4 1
 #endif
 
+#include <fstream>
 #include <iostream>
 #include <tuple>
 #include <vector>
@@ -160,7 +161,8 @@ class ExampleWindow : public Gtk::impl::WindowImpl
 
 public:
   ExampleWindow(Gtk::Window base, Gtk::Builder builder)
-      : Gtk::impl::WindowImpl(base, this)
+      : Gtk::impl::WindowImpl(base, this, "ExampleWindow")
+  // custom name parameter is optional, but can be provided if used in .ui
   {
     (void)builder;
     auto actions = Gio::SimpleActionGroup::new_();
@@ -173,13 +175,35 @@ public:
 
   void on_help(Gio::Action, GLib::Variant) { std::cout << "Help" << std::endl; }
 
-  static auto build()
+  static auto build(bool subclass_type)
   {
     const char *UIFILE = G_STRINGIFY(EXAMPLES_DIR) "/gtk-builder.ui";
     const char *WINID = "window1";
 
     auto builder = Gtk::Builder::new_();
-    builder.add_from_file(UIFILE);
+    // if the subtype has additional functionality (e.g. method overrides)
+    // then builder should instantiate using that type,
+    // otherwise base type suffices
+    // NOTE in the former case, there is a "short time" that the GObject side
+    // exists without a corresponding C++ side, so any attempt to use the
+    // extended parts (e.g. method calls) will be unfortunate
+    if (subclass_type) {
+      std::string WINCLASS = "GtkWindow";
+      std::ifstream f(UIFILE, std::ios::binary);
+      std::string ui;
+      std::getline(f, ui, '\0');
+
+      auto index = ui.find(WINCLASS);
+      assert(index != ui.npos);
+      ui.replace(ui.begin() + index, ui.begin() + index + WINCLASS.size(),
+          "GIOBJECT__ExampleWindow");
+      // now we got a UI file that references the subclass type
+      // ensure the latter is registered; create a temporary instance
+      gi::make_ref<ExampleWindow>(nullptr, builder);
+      builder.add_from_string(ui, -1);
+    } else {
+      builder.add_from_file(UIFILE);
+    }
     if (false) {
       // some compile checks
       builder.get_object(WINID);
@@ -208,7 +232,7 @@ main(int argc, char **argv)
   if (argc == 1) {
     win = gi::make_ref<TreeViewFilterWindow>();
   } else {
-    win = ExampleWindow::build();
+    win = ExampleWindow::build(std::stoi(argv[1]));
   }
   // TODO auto-handle arg ignore ??
 #ifdef GTK4
