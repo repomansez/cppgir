@@ -302,6 +302,34 @@ klass_type_name(const std::type_info &ti, gi::cstring_v klassname)
   return (klassname && klassname.at(0)) ? klassname : ti.name();
 }
 
+template<typename T, typename Enable = void>
+struct custom_class_init : public std::false_type
+{
+  static constexpr GClassInitFunc value = nullptr;
+};
+
+template<typename T>
+struct custom_class_init<T,
+    typename traits::if_valid_type<decltype(T::custom_class_init)>::type>
+    : public std::true_type
+{
+  static constexpr auto value = T::custom_class_init;
+};
+
+template<typename T, typename Enable = void>
+struct custom_instance_init : public std::false_type
+{
+  static constexpr GInstanceInitFunc value = nullptr;
+};
+
+template<typename T>
+struct custom_instance_init<T,
+    typename traits::if_valid_type<decltype(T::custom_init)>::type>
+    : public std::true_type
+{
+  static constexpr auto value = T::custom_init;
+};
+
 class ObjectClass : public virtual ObjectBaseClass
 {
 public:
@@ -340,8 +368,15 @@ private:
   struct class_data_t
   {
     std::unique_ptr<class_inits_t> class_inits;
+    GClassInitFunc custom_class_init;
     const properties *props;
     ObjectClass *impl;
+  };
+
+  struct custom_inits_t
+  {
+    GClassInitFunc custom_class_init{};
+    GInstanceInitFunc custom_init{};
   };
 
   static void class_init_all(gpointer g_class, gpointer class_data)
@@ -353,6 +388,10 @@ private:
     for (auto &&ci : *data->class_inits)
       ci.first(
           g_class, ci.first == &class_init ? class_data : gpointer(ci.second));
+    // also call top-level class custom class init
+    if (data->custom_class_init) {
+      data->custom_class_init(g_class, nullptr);
+    }
   }
 
   static void class_init(gpointer g_class, gpointer class_data)
@@ -364,7 +403,7 @@ private:
 
   GType register_type(GType base_type, const gi::cstring_v klassname,
       const ClassInitNode &init_node, const interface_inits_t &itfs,
-      const properties &props)
+      const properties &props, custom_inits_t custom_inits)
   {
     auto custom_name = std::string(CLASS_PREFIX) + canonical_name(klassname);
 
@@ -400,6 +439,7 @@ private:
     // (so the list has to handled special, but the others will still be
     // around)
     class_data->class_inits = std::move(class_inits);
+    class_data->custom_class_init = custom_inits.custom_class_init;
     class_data->impl = this;
     class_data->props = &props;
 
@@ -411,9 +451,9 @@ private:
         nullptr,              // class_finalize
         class_data.release(), // class_data
         instance_size,
-        0,       // n_preallocs
-        nullptr, // instance_init
-        nullptr, // value_table
+        0,                        // n_preallocs
+        custom_inits.custom_init, // instance_init
+        nullptr,                  // value_table
     };
 
     custom_type = g_type_register_static(
@@ -429,13 +469,14 @@ private:
   void init(GType parent, const gi::cstring_v klassname,
       const ClassInitNode *node,
       const repository::GObject::construct_params &params,
-      const properties &props, gpointer instance = nullptr)
+      const properties &props, custom_inits_t custom_inits,
+      gpointer instance = nullptr)
   {
     // not good if provided instance already has associated C++ instance
     g_return_if_fail(!instance || !ObjectClass::instance((GObject *)instance));
 
-    GType gtype = register_type(
-        parent, klassname, {class_init, nullptr, node}, itfs, props);
+    GType gtype = register_type(parent, klassname, {class_init, nullptr, node},
+        itfs, props, custom_inits);
     itfs.clear();
     // create and link object instance
     // if needed, that is, otherwise use provided instance and tie onto that one
@@ -459,20 +500,29 @@ private:
   }
 
 protected:
+  template<typename SubClass>
+  custom_inits_t make_custom_inits()
+  {
+    return {GClassInitFunc(custom_class_init<SubClass>::value),
+        GInstanceInitFunc(custom_instance_init<SubClass>::value)};
+  }
+
   ObjectClass(GType parent, const gi::cstring_v klassname,
       const ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props)
   {
-    init(parent, klassname, &node, params, props);
+    init(parent, klassname, &node, params, props, {});
   }
 
-  ObjectClass(const void *, GType parent, const gi::cstring_v klassname,
+  template<typename SubClass>
+  ObjectClass(const SubClass *, GType parent, const gi::cstring_v klassname,
       const ClassInitNode &node,
       const repository::GObject::construct_params &params,
       const properties &props, gpointer instance)
   {
-    init(parent, klassname, &node, params, props, instance);
+    init(parent, klassname, &node, params, props, make_custom_inits<SubClass>(),
+        instance);
   }
 
   ~ObjectClass()
@@ -500,7 +550,7 @@ public:
       const repository::GObject::construct_params &params = {},
       const properties &props = {})
   {
-    init(instance_type::get_type_(), ti.name(), nullptr, params, props);
+    init(instance_type::get_type_(), ti.name(), nullptr, params, props, {});
   }
 
   template<typename SubClass>
@@ -511,7 +561,7 @@ public:
   {
     const auto &ti = typeid(SubClass);
     init(instance_type::get_type_(), klass_type_name(ti, klassname), nullptr,
-        params, props, instance);
+        params, props, make_custom_inits<SubClass>(), instance);
   }
 
   operator Object() { return gi::wrap(gobject_, transfer_none); }
