@@ -155,6 +155,104 @@ public:
 // other part based on gtkmm builder example
 namespace Gio = gi::repository::Gio;
 
+auto templ = R"|(
+<interface>
+  <template class="GIOBJECT__FooWidget" parent="GtkBox">
+    <property name="orientation">GTK_ORIENTATION_HORIZONTAL</property>
+    <property name="spacing">4</property>
+    <child>
+      <object class="GtkButton" id="hello_button">
+        <property name="label">Hello World</property>
+        <signal name="clicked" handler="hello_button_clicked"/>
+        <signal name="clicked" handler="hello_button_clicked_object" object="label" swapped="no"/>
+        <signal name="clicked" handler="hello_button_clicked_object_swapped" object="label" swapped="yes"/>
+      </object>
+    </child>
+    <child>
+      <object class="GtkButton" id="goodbye_button">
+        <property name="label">Goodbye World</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel" id="label">
+        <property name="label">Greetings World</property>
+      </object>
+    </child>
+  </template>
+</interface>
+)|";
+
+auto templ_child = R"|(
+        <child>
+          <object class="GIOBJECT__FooWidget" id="foowidget1"/>
+        </child>
+)|";
+
+using WidgetTemplateHelper = Gtk::impl::WidgetTemplateHelper;
+
+class FooWidget : public Gtk::impl::BoxImpl, public WidgetTemplateHelper
+{
+  using self_type = FooWidget;
+
+public:
+  static void custom_class_init(GtkBoxClass *klass, gpointer)
+  {
+    // this is similar to the C case
+    // plain C functions are used, as klass struct has no direct equivalent
+    auto wklass = GTK_WIDGET_CLASS(klass);
+    auto bytes = GLib::Bytes::new_static((const guint8 *)templ, strlen(templ));
+    gtk_widget_class_set_template(wklass, bytes.gobj_());
+    gtk_widget_class_bind_template_child_full(wklass, "hello_button", TRUE, 0);
+    // chain up
+    WidgetTemplateHelper::custom_class_init(klass, nullptr);
+  }
+
+public:
+  Gtk::Button hello_;
+
+  void on_hello(Gtk::Button) { std::cout << "Hi" << std::endl; }
+
+  void on_hello_tail(Gtk::Button b, Gtk::Label l)
+  {
+    g_assert(l.gobj_type_() == GTK_TYPE_LABEL);
+    g_assert(b.gobj_type_() == GTK_TYPE_BUTTON);
+    std::cout << "Hi tail" << std::endl;
+  }
+
+  void on_hello_head(Gtk::Label l, Gtk::Button b)
+  {
+    g_assert(l.gobj_type_() == GTK_TYPE_LABEL);
+    g_assert(b.gobj_type_() == GTK_TYPE_BUTTON);
+    std::cout << "Hi head" << std::endl;
+  }
+
+  FooWidget(Gtk::Box base, Gtk::Builder builder)
+      : Gtk::impl::BoxImpl(base, this, "FooWidget"),
+        WidgetTemplateHelper(object_())
+  {
+    (void)builder;
+
+    // locate object
+    hello_ = gi::object_cast<Gtk::Button>(
+        get_template_child(gobj_type_(), "hello_button"));
+
+    // setup signal
+    // NOTE the "manual" signature here should suitably match
+    // (also considering object/swapped flags, etc)
+    auto ok = set_handler<void(Gtk::Button)>(
+        "hello_button_clicked", gi::mem_fun(&self_type::on_hello, this));
+    g_assert(ok);
+    ok = set_handler<void(Gtk::Button, Gtk::Label), ConnectObject::TAIL>(
+        "hello_button_clicked_object",
+        gi::mem_fun(&self_type::on_hello_tail, this));
+    g_assert(ok);
+    ok = set_handler<void(Gtk::Label, Gtk::Button), ConnectObject::HEAD>(
+        "hello_button_clicked_object_swapped",
+        gi::mem_fun(&self_type::on_hello_head, this));
+    g_assert(ok);
+  }
+};
+
 class ExampleWindow : public Gtk::impl::WindowImpl
 {
   using self_type = ExampleWindow;
@@ -175,7 +273,7 @@ public:
 
   void on_help(Gio::Action, GLib::Variant) { std::cout << "Help" << std::endl; }
 
-  static auto build(bool subclass_type)
+  static auto build(int subclass_type)
   {
     const char *UIFILE = G_STRINGIFY(EXAMPLES_DIR) "/gtk-builder.ui";
     const char *WINID = "window1";
@@ -197,6 +295,15 @@ public:
       assert(index != ui.npos);
       ui.replace(ui.begin() + index, ui.begin() + index + WINCLASS.size(),
           "GIOBJECT__ExampleWindow");
+      if (subclass_type > 1) {
+        // sprinkle a template instance
+        std::string MARKER = "<!-- INSERT -->";
+        index = ui.find(MARKER);
+        ui.replace(ui.begin() + index, ui.begin() + index + MARKER.size(),
+            templ_child);
+        // ensure type registered
+        gi::make_ref<FooWidget>(nullptr, builder);
+      }
       // now we got a UI file that references the subclass type
       // ensure the latter is registered; create a temporary instance
       gi::make_ref<ExampleWindow>(nullptr, builder);
@@ -208,6 +315,12 @@ public:
       // some compile checks
       builder.get_object(WINID);
       builder.get_object<Gtk::Window>(WINID);
+    }
+    if (subclass_type > 1) {
+      // ensure C++ side setup
+      auto foo = builder.get_object_derived<FooWidget>("foowidget1");
+      assert(foo);
+      assert(foo->hello_);
     }
     return builder.get_object_derived<self_type>(WINID);
   }
