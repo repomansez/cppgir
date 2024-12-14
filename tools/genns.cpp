@@ -846,7 +846,7 @@ constexpr static TypeInitData factory()
       out_impl << indent
                << fmt::format("if (init_data.{0}{3}) methods->{0} = (decltype "
                               "(methods->{0})) "
-                              "detail::method_wrapper<self, {1}, "
+                              "gi::detail::method_wrapper<self, {1}, "
                               "{2}>::wrapper<&self::{0}_>;",
                       n, sig, transferargs, precheck)
                << std::endl;
