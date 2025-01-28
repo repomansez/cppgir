@@ -25,6 +25,8 @@ ListStoreExtra::new_type_() noexcept
 #endif
 } // namespace base
 
+// class generated parts are needed
+#if !GTK_CHECK_VERSION(4, 0, 0) || GI_CLASS_IMPL
 namespace impl
 {
 // gtk widget template helper
@@ -368,6 +370,7 @@ public:
   }
 };
 } // namespace impl
+#endif
 
 } // namespace Gtk
 
