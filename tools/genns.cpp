@@ -1431,6 +1431,12 @@ public:
       nsh << "#define GI_CONST_METHOD 1" << std::endl;
       nsh << "#endif" << std::endl;
     }
+    if (ctx.options.classimpl) {
+      nsh << "#ifndef GI_CLASS_IMPL" << std::endl;
+      nsh << "#define GI_CLASS_IMPL 1" << std::endl;
+      nsh << "#endif" << std::endl;
+    }
+    nsh << std::endl;
     nsh << make_include("gi/gi.hpp", false) << std::endl;
     nsh << std::endl;
     // include gi deps
