@@ -330,6 +330,8 @@ Supported options and environment variables
               fmt::format("processing option {} {}", opt, wrap(nextarg)));
           if (!option.option.func(nextarg))
             return die(helpdesc, opt + "; invalid argument " + nextarg);
+        } else {
+          return die(helpdesc, "unknown option " + opt);
         }
       } else if (!opt.empty() && opt[0] == '-') {
         return die(helpdesc, "unknown option " + opt);
