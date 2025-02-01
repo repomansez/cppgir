@@ -212,6 +212,7 @@ main(int argc, char *argv[])
   bool use_dl{};
   bool use_expected{};
   bool const_method{};
+  bool output_top{};
   bool dump_ignore{};
   std::string gir_path;
 
@@ -245,6 +246,9 @@ main(int argc, char *argv[])
           make_parser(&use_expected)},
       {"const-method", "GI_CONST_METHOD", "generate const methods",
           make_parser(&const_method)},
+      {"output-top", "GI_OUTPUT_TOP",
+          "generate convenience wrappers in output dir",
+          make_parser(&output_top)},
   };
 
   // optionally dump embedded ignore
@@ -438,6 +442,7 @@ Supported options and environment variables
   options.dl = use_dl;
   options.expected = use_expected;
   options.const_method = const_method;
+  options.output_top = output_top;
 
   logger(Log::INFO, "generating to directory {}", options.rootdir);
 
