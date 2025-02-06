@@ -433,7 +433,20 @@ Supported options and environment variables
   if (cnt == 0 && !GI_DEFAULT_IGNORE.empty())
     return die(helpdesc, "required default ignore file location not specified");
 
-  auto match_ignore = Matcher(ignore_files, GI_DATA_IGNORE);
+  // HACKety hack; extract some other config from ignore files
+  // (avoids coming up with another separate config file for now)
+  std::map<std::string, std::string> custom_c_types;
+  auto custom = [&custom_c_types](const std::string &line) {
+    if (line.find("#!ctype:") == 0) {
+      std::vector<std::string> tmp;
+      addsplit(tmp, line);
+      if (tmp.size() == 3) {
+        custom_c_types[tmp[1]] = tmp[2];
+      }
+    }
+  };
+
+  auto match_ignore = Matcher(ignore_files, GI_DATA_IGNORE, custom);
   auto match_suppress = Matcher(suppress_files);
 
   // now let's start
@@ -448,7 +461,7 @@ Supported options and environment variables
 
   logger(Log::INFO, "generating to directory {}", options.rootdir);
 
-  auto repo = Repository::new_();
+  auto repo = Repository::new_(custom_c_types);
   std::set<std::string> suppressions;
   GeneratorContext ctx{
       options, *repo, match_ignore, match_suppress, suppressions};

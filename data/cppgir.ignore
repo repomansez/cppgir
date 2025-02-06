@@ -153,6 +153,9 @@ Gtk:constant:IM_MODULE_EXTENSION_POINT_NAME
 # so arrange to not discard these
 deprecated:Gtk:4.0
 
+# misc config; specify substitute c:type for GtkSnapshot (defined in override)
+#!ctype:Gtk.Snapshot:GI_PATCH_GtkSnapshot
+
 # signal emission method wrappers
 # undocumented; and should not be wrapped either
 # (with some problematic parameter types)
