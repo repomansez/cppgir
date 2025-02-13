@@ -35,6 +35,9 @@
 #include <type_traits>
 // required for generated code
 #include <tuple>
+#if GI_CONFIG_EXCEPTIONS
+#include <exception>
+#endif
 
 #if GI_DL
 #include <dlfcn.h>
