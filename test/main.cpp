@@ -1095,6 +1095,14 @@ test_collection()
     auto usa = unwrap(sc, transfer_none);
     assert(usa == sa.data());
   }
+  { // case that might arise trying to pass main's(argv, argc) to a parameter
+    std::array<const char *, 2> sa{{"x", "y"}};
+    CollectionParameter<gi::DSpan, char *, transfer_none_t> sc{
+        (char **)sa.data(), sa.size()};
+    assert(sc.gobj_() == sa.data());
+    auto usa = unwrap(sc, transfer_none);
+    assert(usa == sa.data());
+  }
   {
     std::array<int, 2> a{3, 4};
     CollectionHolderProxy<gi::DSpan, int, transfer_none_t> ac{
