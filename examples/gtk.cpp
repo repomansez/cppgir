@@ -157,7 +157,7 @@ namespace Gio = gi::repository::Gio;
 
 auto templ = R"|(
 <interface>
-  <template class="GIOBJECT__FooWidget" parent="GtkBox">
+  <template class="FooWidget" parent="GtkBox">
     <property name="orientation">GTK_ORIENTATION_HORIZONTAL</property>
     <property name="spacing">4</property>
     <child>
@@ -184,7 +184,7 @@ auto templ = R"|(
 
 auto templ_child = R"|(
         <child>
-          <object class="GIOBJECT__FooWidget" id="foowidget1"/>
+          <object class="FooWidget" id="foowidget1"/>
         </child>
 )|";
 
@@ -226,11 +226,16 @@ public:
     std::cout << "Hi head" << std::endl;
   }
 
-  FooWidget(Gtk::Box base, Gtk::Builder builder)
-      : Gtk::impl::BoxImpl(base, this, "FooWidget"),
+  FooWidget(const InitData &id)
+      : Gtk::impl::BoxImpl(this, id, "FooWidget"),
         WidgetTemplateHelper(object_())
   {
-    (void)builder;
+    // skip registration case
+    if (!id) {
+      // as we have defined a get_type_() below, that should not happen
+      g_assert_not_reached();
+      return;
+    }
 
     // locate object
     hello_ = gi::object_cast<Gtk::Button>(
@@ -251,6 +256,11 @@ public:
         gi::mem_fun(&self_type::on_hello_head, this));
     g_assert(ok);
   }
+
+  static GType get_type_()
+  {
+    return register_type_<FooWidget>("FooWidget", 0, {}, {}, {});
+  }
 };
 
 class ExampleWindow : public Gtk::impl::WindowImpl
@@ -263,6 +273,21 @@ public:
   // custom name parameter is optional, but can be provided if used in .ui
   {
     (void)builder;
+    setup();
+  }
+
+  // name parameter is required and specifies registered type as-is
+  // (so some proper namespace prefix is advisable in real case)
+  ExampleWindow(const InitData &id)
+      : Gtk::impl::WindowImpl(this, id, "ExampleWindow")
+  {
+    // skip registration case
+    if (id)
+      setup();
+  }
+
+  void setup()
+  {
     auto actions = Gio::SimpleActionGroup::new_();
     auto am = Gio::ActionMap(actions);
     auto action = Gio::SimpleAction::new_("help");
@@ -273,7 +298,18 @@ public:
 
   void on_help(Gio::Action, GLib::Variant) { std::cout << "Help" << std::endl; }
 
-  static auto build(int subclass_type)
+  // subclass_type == 0; UI specifies GtkWindow
+  // subclass_type < 0; UI specifies GIOBJECT__ExampleWindow
+  //    in either cases above; manual C++ association is needed
+  //        (uses first constructor)
+  //        -> NOT recommended
+  // subclass_type > 0; UI specifies ExampleWindow;
+  //    all is properly created by (C-side) instance construction
+  //        (uses second constructor)
+  //        -> recommended
+  // subclass_type > 1; also insert a FooWidget
+  //    (also all created by C-side construction)
+  static Gtk::Window build(int subclass_type)
   {
     const char *UIFILE = G_STRINGIFY(EXAMPLES_DIR) "/gtk-builder.ui";
     const char *WINID = "window1";
@@ -294,7 +330,7 @@ public:
       auto index = ui.find(WINCLASS);
       assert(index != ui.npos);
       ui.replace(ui.begin() + index, ui.begin() + index + WINCLASS.size(),
-          "GIOBJECT__ExampleWindow");
+          subclass_type < 0 ? "GIOBJECT__ExampleWindow" : "ExampleWindow");
       if (subclass_type > 1) {
         // sprinkle a template instance
         std::string MARKER = "<!-- INSERT -->";
@@ -302,11 +338,17 @@ public:
         ui.replace(ui.begin() + index, ui.begin() + index + MARKER.size(),
             templ_child);
         // ensure type registered
-        gi::make_ref<FooWidget>(nullptr, builder);
+        gi::register_type<FooWidget>();
       }
       // now we got a UI file that references the subclass type
-      // ensure the latter is registered; create a temporary instance
-      gi::make_ref<ExampleWindow>(nullptr, builder);
+      // ensure the latter is registered
+      if (subclass_type < 0) {
+        // use a temporary instance
+        gi::make_ref<ExampleWindow, gi::construct_cpp_t>(nullptr, builder);
+      } else {
+        // a new cleaner way
+        gi::register_type<ExampleWindow>();
+      }
       builder.add_from_string(ui, -1);
     } else {
       builder.add_from_file(UIFILE);
@@ -317,12 +359,17 @@ public:
       builder.get_object<Gtk::Window>(WINID);
     }
     if (subclass_type > 1) {
-      // ensure C++ side setup
-      auto foo = builder.get_object_derived<FooWidget>("foowidget1");
+      // verify proper C++ side setup
+      auto foo_obj =
+          builder.get_object<FooWidget::baseclass_type>("foowidget1");
+      assert(foo_obj);
+      auto foo = gi::ref_ptr_cast<FooWidget>(foo_obj);
       assert(foo);
       assert(foo->hello_);
     }
-    return builder.get_object_derived<self_type>(WINID);
+    // the special _derived may be needed to setup C++ side and associate
+    return subclass_type > 0 ? builder.get_object<Gtk::Window>(WINID)
+                             : builder.get_object_derived<self_type>(WINID);
   }
 };
 

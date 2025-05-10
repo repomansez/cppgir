@@ -277,8 +277,9 @@ protected:
 public:
   WidgetTemplateHelper(gi::repository::GObject::Object object)
   {
-    connect_data_ = (ConnectData *)g_object_get_qdata(
-        object.gobj_(), Internal::get_template_quark());
+    if (object)
+      connect_data_ = (ConnectData *)g_object_get_qdata(
+          object.gobj_(), Internal::get_template_quark());
   }
 
   static void custom_class_init(gpointer klass, gpointer)
