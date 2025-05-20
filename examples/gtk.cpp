@@ -204,7 +204,8 @@ public:
     gtk_widget_class_set_template(wklass, bytes.gobj_());
     gtk_widget_class_bind_template_child_full(wklass, "hello_button", TRUE, 0);
     // chain up
-    WidgetTemplateHelper::custom_class_init(klass, nullptr);
+    WidgetTemplateHelper::custom_class_init<gi::register_type<self_type>>(
+        klass, nullptr);
   }
 
 public:

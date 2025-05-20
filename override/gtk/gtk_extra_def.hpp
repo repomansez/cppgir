@@ -36,7 +36,8 @@ public:
   enum class ConnectObject { NONE, TAIL, HEAD };
 
 protected:
-  using ConnectData = std::map<std::string, gi::repository::GObject::Closure>;
+  using ConnectData =
+      std::map<GType, std::map<std::string, gi::repository::GObject::Closure>>;
 
   // inner namespace
   class Internal
@@ -232,8 +233,9 @@ protected:
           object, signal_name, closure.gobj_(), flags & G_CONNECT_AFTER);
 
       auto connect_data = get_connect_data();
+      g_assert(connect_data);
       if (connect_data) {
-        (*connect_data)[handler_name] = closure;
+        (*connect_data)[G_OBJECT_TYPE(object)][handler_name] = closure;
       }
     }
   };
@@ -262,7 +264,7 @@ protected:
         auto wrapped = Internal::make_proxy_closure(
             object.gobj_(), (flags & Gtk::BuilderClosureFlags::SWAPPED_) ==
                                 Gtk::BuilderClosureFlags::SWAPPED_);
-        (*connect_data)[function_name] = wrapped;
+        (*connect_data)[G_OBJECT_TYPE(current)][function_name] = wrapped;
         return wrapped;
       }
 
@@ -277,14 +279,17 @@ protected:
 public:
   WidgetTemplateHelper(gi::repository::GObject::Object object)
   {
-    if (object)
+    if (object) {
       connect_data_ = (ConnectData *)g_object_get_qdata(
           object.gobj_(), Internal::get_template_quark());
+      g_assert(connect_data_);
+    }
   }
 
+  template<GType (*typefunc)() = nullptr>
   static void custom_class_init(gpointer klass, gpointer)
   {
-    G_OBJECT_CLASS(klass)->dispose = custom_dispose;
+    G_OBJECT_CLASS(klass)->dispose = custom_dispose<typefunc>;
 #if GTK_CHECK_VERSION(4, 0, 0)
     auto builder = gi::make_ref<BuilderScope>();
     gtk_widget_class_set_template_scope(
@@ -297,52 +302,76 @@ public:
 
   static void custom_init(GtkWidget *instance, gpointer)
   {
-#if GTK_CHECK_VERSION(4, 0, 0)
-    auto cd = std::make_unique<ConnectData>();
-    auto deleter = [](gpointer d) { delete (ConnectData *)d; };
     // avoid namespace interference
     using GObject = ::GObject;
-    g_object_set_qdata_full(G_OBJECT(instance), Internal::get_template_quark(),
-        cd.release(), deleter);
+    auto tq = Internal::get_template_quark();
+    // prepare storage
+    // in case of multi-level subclassing, it is used for all
+    ConnectData *cdp;
+    if (!(cdp = (ConnectData *)g_object_get_qdata(G_OBJECT(instance), tq))) {
+      auto deleter = [](gpointer d) { delete (ConnectData *)d; };
+      auto cd = std::make_unique<ConnectData>();
+      cdp = cd.get();
+      g_object_set_qdata_full(G_OBJECT(instance), tq, cd.release(), deleter);
+    }
+#if GTK_CHECK_VERSION(4, 0, 0)
+    (void)cdp;
     gtk_widget_init_template(GTK_WIDGET(instance));
 #else
-    // unfortunate API
-    // make instance for this object instance, and make active on this thread
-    auto cd = std::make_unique<ConnectData>();
-    Internal::get_connect_data() = cd.get();
+    // unfortunate API (which does not provide access to instance)
+    // make ConnectData instance active on this thread
+    Internal::get_connect_data() = cdp;
     gtk_widget_init_template(GTK_WIDGET(instance));
-    // so we got all that during above _init call, transfer to qdata
+    // so we got all that during above _init call
     Internal::get_connect_data() = nullptr;
-    auto deleter = [](gpointer d) { delete (ConnectData *)d; };
-    // avoid namespace interference
-    using GObject = ::GObject;
-    g_object_set_qdata_full(G_OBJECT(instance), Internal::get_template_quark(),
-        cd.release(), deleter);
 #endif
   }
 
+  template<GType (*typefunc)()>
   static void custom_dispose(::GObject *gobject)
   {
-    GType gtype = G_OBJECT_TYPE(gobject);
+    // GType gtype = G_OBJECT_TYPE(gobject);
 
 #if GTK_CHECK_VERSION(4, 8, 0)
     gtk_widget_dispose_template(GTK_WIDGET(gobject), gtype);
 #endif
+    // need to know our place in the type chain
+    // (in C, this is usually handled by the parent_class variable)
+    // fallback to the leaf type if all else fails, but that too may fail
+    auto gtype = typefunc ? typefunc() : G_OBJECT_TYPE(gobject);
     G_OBJECT_CLASS(g_type_class_peek(g_type_parent(gtype)))->dispose(gobject);
   }
 
   template<typename F, ConnectObject c = ConnectObject::NONE, typename Functor>
-  bool set_handler(gi::cstring_v handler_name, Functor &&f)
+  bool set_handler(gi::cstring_v handler_name, Functor &&f, GType gtype = 0)
   {
     auto _cd = (ConnectData *)connect_data_;
-    if (!_cd)
+    if (!_cd) {
+      g_assert_not_reached();
       return false;
+    }
     auto cd = *_cd;
-    auto it = cd.find(handler_name);
-    if (it == cd.end())
+    // find name in collected data
+    Internal::ProxyClosure *proxy{};
+    for (auto &e : cd) {
+      if (gtype != 0 && gtype != e.first)
+        continue;
+      auto it = e.second.find(handler_name);
+      if (it != e.second.end()) {
+        // perhaps found one already
+        if (proxy) {
+          g_warning("ambiguous template entry for %s", handler_name.c_str());
+          return false;
+        }
+        proxy = (Internal::ProxyClosure *)(it->second.gobj_());
+        // continue search to check for conflicts in case of wildcard type
+        if (gtype != 0)
+          break;
+      }
+    }
+    if (!proxy)
       return false;
     // sanity checks; provided parameters match UI data
-    auto proxy = (Internal::ProxyClosure *)(it->second.gobj_());
     g_return_val_if_fail(!!proxy->object == (c != ConnectObject::NONE), FALSE);
     g_return_val_if_fail(
         !proxy->object || proxy->swapped == (c == ConnectObject::HEAD), FALSE);
