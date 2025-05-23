@@ -243,7 +243,16 @@ protected:
 
   void _steal()
   {
+#if GLIB_CHECK_VERSION(2, 64, 0)
     g_free(g_ptr_array_steal(this->data_, nullptr));
+#else
+    // nasty, essentially above function
+    // but works for code of the past, which no longer changes
+    auto parray = (GPtrArray *)this->data_;
+    g_free(parray->pdata);
+    parray->pdata = 0;
+    parray->len = 0;
+#endif
     g_ptr_array_unref(this->data_);
     this->data_ = nullptr;
   }
