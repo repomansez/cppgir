@@ -330,7 +330,9 @@ public:
   template<GType (*typefunc)()>
   static void custom_dispose(::GObject *gobject)
   {
-    // GType gtype = G_OBJECT_TYPE(gobject);
+    // this intermediate step avoids a -Waddress warning on recent gcc
+    auto tf = typefunc;
+    auto gtype = tf ? typefunc() : G_OBJECT_TYPE(gobject);
 
 #if GTK_CHECK_VERSION(4, 8, 0)
     gtk_widget_dispose_template(GTK_WIDGET(gobject), gtype);
@@ -338,7 +340,6 @@ public:
     // need to know our place in the type chain
     // (in C, this is usually handled by the parent_class variable)
     // fallback to the leaf type if all else fails, but that too may fail
-    auto gtype = typefunc ? typefunc() : G_OBJECT_TYPE(gobject);
     G_OBJECT_CLASS(g_type_class_peek(g_type_parent(gtype)))->dispose(gobject);
   }
 
