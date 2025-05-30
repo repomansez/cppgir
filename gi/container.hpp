@@ -4,13 +4,7 @@
 #include "base.hpp"
 #include "wrap.hpp"
 
-#include <iterator>
-#include <map>
-#include <vector>
-
-#include <assert.h>
-#include <string.h>
-
+GI_MODULE_EXPORT
 namespace gi
 {
 namespace detail

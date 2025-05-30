@@ -5,9 +5,7 @@
 #include "exception.hpp"
 #include "wrap.hpp"
 
-#include <functional>
-#include <tuple>
-
+GI_MODULE_EXPORT
 namespace gi
 {
 namespace detail
@@ -606,13 +604,6 @@ struct cb_arg_handler<CppArg,
       *size = var_.size();
   }
 };
-
-#define GI_CB_ARG_CALLBACK_CUSTOM(Type, CF_CType, CF_handler) \
-  struct Type \
-  { \
-    using handler_cb_type = CF_CType; \
-    static constexpr auto handler = CF_handler; \
-  }
 
 // handles callback argument
 // (as argument in anther callback, most likely a virtual method)

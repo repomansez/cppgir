@@ -3,28 +3,13 @@
 
 #include "base.hpp"
 
-// used for hash
-#include <functional>
-#include <limits>
-#include <string>
-#if __cplusplus >= 201703L
-#include <optional>
-#include <string_view>
-#endif
-
-// define << operator if not unwanted
-#ifndef GI_NO_STRING_IOS
-#include <iostream>
-#endif
-
-#include "string.h"
-
 #ifdef __has_builtin
 #define GI_HAS_BUILTIN(x) __has_builtin(x)
 #else
 #define GI_HAS_BUILTIN(x) 0
 #endif
 
+GI_MODULE_EXPORT
 namespace gi
 {
 namespace convert
@@ -839,6 +824,7 @@ struct cpptype<char *, transfer_none_t>
 } // namespace gi
 
 // specialize std::hash for suitable use
+GI_MODULE_EXPORT
 namespace std
 {
 template<>
