@@ -27,6 +27,8 @@ endif()
 ## OPTIONS ##
 option(BUILD_DOC "build documentation" ON)
 option(BUILD_EXAMPLES "build examples" ON)
+option(BUILD_EXAMPLES_MODULES "build module examples" OFF)
+option(BUILD_EXAMPLES_FORCE "build failing module examples" OFF)
 option(BUILD_EMBED_IGNORE "embed default ignore" OFF)
 option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
 option(EXAMPLES_DL "use dynamic symbol load in examples" OFF)
@@ -299,6 +301,37 @@ if (GST_FOUND AND PLAIN_API)
     message(STATUS "adding Gst example")
     set(EXAMPLE_TARGETS ${EXAMPLE_TARGETS} example-gst)
     set(EXAMPLE_NS ${EXAMPLE_NS} Gst-1.0)
+
+    function(add_gst_module_example TARGET_NAME)
+        add_executable(${TARGET_NAME} EXCLUDE_FROM_ALL examples/gst.cpp)
+        # add generated files
+        foreach (GENSRC IN ITEMS ${GENERATED_DIR}/gobject/gobject.cppm
+            ${GENERATED_DIR}/gmodule/gmodule.cppm ${GENERATED_DIR}/gst/gst.cppm)
+            target_sources(${TARGET_NAME} PRIVATE FILE_SET CXX_MODULES
+                BASE_DIRS ${GENERATED_DIR} FILES ${GENSRC})
+            set_property(SOURCE ${GENSRC} PROPERTY GENERATED true)
+        endforeach ()
+        target_link_libraries(${TARGET_NAME} PRIVATE ${GST_LDFLAGS})
+        target_compile_options(${TARGET_NAME} PRIVATE ${GST_CFLAGS})
+        target_compile_definitions(${TARGET_NAME} PRIVATE USE_GI_MODULE=1 GI_CLASS_IMPL_PRAGMA=1)
+        set_property(TARGET ${TARGET_NAME} PROPERTY CXX_STANDARD 20)
+        set_property(TARGET ${TARGET_NAME} PROPERTY CXX_SCAN_FOR_MODULES ON)
+        if (NEEDS_LARGE_GOT)
+            set_property(SOURCE ${GENERATED_DIR}/gst/gst.cppm APPEND PROPERTY COMPILE_OPTIONS "-mxgot")
+        endif ()
+
+        message(STATUS "adding Gst module example ${TARGET_NAME}")
+        set(EXAMPLE_TARGETS ${EXAMPLE_TARGETS} ${TARGET_NAME} PARENT_SCOPE)
+    endfunction ()
+
+    # (separate) module variant, similar to case above
+    # GCC fails to link this properly :-( (missing symbols in object files)
+    if (CMAKE_VERSION GREATER_EQUAL 3.28 AND BUILD_EXAMPLES_MODULES AND
+        (NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR BUILD_EXAMPLES_FORCE))
+        add_gst_module_example(example-gst-mod)
+        add_gst_module_example(example-gst-mod-extern)
+        target_compile_definitions(example-gst-mod-extern PRIVATE GI_MODULE_EXTERN=1)
+    endif ()
 endif ()
 
 if (GTK_FOUND AND PLAIN_API)
@@ -317,6 +350,34 @@ if (GTK_FOUND AND PLAIN_API)
     message(STATUS "adding Gtk example ${GTK_GIR}")
     set(EXAMPLE_TARGETS ${EXAMPLE_TARGETS} example-gtk)
     set(EXAMPLE_NS ${EXAMPLE_NS} ${GTK_GIR})
+
+    function(add_gtk_module_example TARGET_NAME)
+        add_executable(${TARGET_NAME} EXCLUDE_FROM_ALL)
+        target_sources(${TARGET_NAME} PRIVATE examples/gtk.cpp
+            PRIVATE FILE_SET CXX_MODULES BASE_DIRS ${GENERATED_DIR}
+            FILES ${GENERATED_DIR}/gtk/gtk_rec.cppm)
+        target_compile_options(${TARGET_NAME} PRIVATE ${GTK_CFLAGS})
+        target_link_libraries(${TARGET_NAME} PRIVATE ${GTK_LIBRARIES})
+        target_compile_options(${TARGET_NAME} PRIVATE -DUSE_GI_MODULE=1
+            -DEXAMPLES_DIR=${CMAKE_CURRENT_LIST_DIR}/examples)
+        set_property(TARGET ${TARGET_NAME} PROPERTY CXX_STANDARD 20)
+        set_property(TARGET ${TARGET_NAME} PROPERTY CXX_SCAN_FOR_MODULES ON)
+        set_property(SOURCE ${GENERATED_DIR}/gtk/gtk_rec.cppm PROPERTY GENERATED ON)
+        if (NEEDS_LARGE_GOT)
+            set_property(SOURCE ${GENERATED_DIR}/gtk/gtk_rec.cppm APPEND PROPERTY COMPILE_OPTIONS "-mxgot")
+        endif ()
+
+        message(STATUS "adding Gtk recursive module example ${TARGET_NAME}")
+        set(EXAMPLE_TARGETS ${EXAMPLE_TARGETS} ${TARGET_NAME} PARENT_SCOPE)
+    endfunction ()
+
+    # (recursive) module variant, similar to non-module case above
+    if (CMAKE_VERSION GREATER_EQUAL 3.28 AND BUILD_EXAMPLES_MODULES)
+        add_gtk_module_example(example-gtk-mod)
+        add_gtk_module_example(example-gtk-mod-extern)
+        target_compile_definitions(example-gtk-mod-extern PRIVATE GI_MODULE_EXTERN=1)
+    endif ()
+
 endif ()
 
 # optional Qt example

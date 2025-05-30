@@ -415,6 +415,7 @@ headers for a namespace are then:
   than the latter, except for more traditional naming.
   Compiling this file in the non-inline case provides all the definitions
   for the namespace in the resulting object file.
+* `*.cppm`; module wrappers, see next subsection for details.
 
 So, in summary, it comes down to setting up the build system to build each of
 the namespaces' `.cpp`, as is also done in this repo's CMake build setup.
@@ -448,6 +449,69 @@ might trigger compilation warnings. These are not suppressed by default, as you
 may need to be made aware of this. However, if it does no harm in your
 particular case, then defining `GI_CLASS_IMPL_PRAGMA` should arrange for proper
 suppression.
+
+The generated code may be quite extensive and so it may present a "heavy build".
+Other than that the above allows for a number of different build setups,
+`cppgir` tries not to impose any particular approach.  In particular, standard
+tried-and-tested build optimizations can be applied, such as precompiled headers
+(with some good results, as reported in
+[issue #99](https://gitlab.com/mnauw/cppgir/-/issues/99)).
+
+
+**C++ Module support**
+
+At this time of writing, module support is still new-ish in compilers
+and (not in the least) build tools.  Unfortunately, all major compilers also
+take a different approach in handling these wrt command-line argument, source
+file extension or binary output.  Note that this also likely complicates any
+`compile_commands.json` based tooling (e.g. LSP server as used by IDEs) along
+with other issues as outlined in
+[this post](https://nibblestew.blogspot.com/2023/12/even-more-breakage-in-c-module-world.html)
+and originally raised
+[long ago](https://vector-of-bool.github.io/2019/01/27/modules-doa.html).
+
+By comparison, precompiled headers are long since well supported, so these may
+be a more recommended alternative approach.
+
+Failing that, a next natural fit might be "header units" (in module spec sense).
+Unfortunately, compiler setup here varies somewhat and build tool support may be
+limited.
+
+So, a next step is a pure/real module.  Unfortunately, "core gi" can not be
+provided in that form;
+
+* in addition to code, it also "exports" some macros, which can not really be
+  `export`'ed or `import`'ed (only from a "header unit")
+* the core is somewhat intertwined with basic types from GObject,
+  e.g. some code-generated types are forward declared (which satisfies
+  for their purposes in "core gi").  However, forward and real declaration
+  can not pass module boundary.
+
+But "core gi" combined with (generated) GLib and GObject can be wrapped
+in a module (along with a separate "macro API header", `gi_inc.hpp`).
+
+Again, `cppgir` does not impose a particular module layout/setup, but provides
+the basic parts and pieces to do so.  The generated code also provides a few
+example module wrappers (with no stability guarantee), also see `gst.cpp` and
+`gtk.cpp` examples for possible usage details;
+
+* `ns.cppm` (exports `gi.repo.ns`);
+  module that wraps/provides `ns` (inline) code, so a typical compilation
+  produces `.o` code of `ns` and a BMI/CMI that exports `ns` declarations
+* `ns_rec.cppm` (exports `gi.repo.ns.rec`);
+  module that wraps/provides `ns` and all (recursive) dependencies, so a
+  typical compilation produces `.o` code of `ns` and dependencies, along
+  with a BMI/CMI with corresponding declarations.
+
+The above have been tested with gcc-15 and clang-18 with some varied measure of
+success (apparently, GCC fails to link the non-recursive approach).  They each
+come with an extra "knob"; if `GI_MODULE_EXTERN` is defined, then the module
+purview is essentially `extern "C++" { ... }`.  So all declarations are then
+attached to global module, as opposed to the named module, and as such do not
+incur any modified ABI linkage (`@M`) (so it may be recommended).
+
+Other variations are likely possible, e.g. module partitions, separate
+module implementation, etc.
 
 
 ### OVERRIDING OR EXTENDING

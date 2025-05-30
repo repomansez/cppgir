@@ -4,7 +4,9 @@
 #include "genbase.hpp"
 
 #include <boost/algorithm/string/classification.hpp>
+#include <boost/algorithm/string/erase.hpp>
 #include <boost/algorithm/string/join.hpp>
+#include <boost/algorithm/string/replace.hpp>
 #include <boost/algorithm/string/split.hpp>
 
 #include <boost/property_tree/xml_parser.hpp>
@@ -327,8 +329,8 @@ private:
       name = unreserve(name);
       // NOTE what about an inline var in C++17
       // recall that const implies static in C++
-      oss << fmt::format(
-          "const {} {}{} = {}{};", cpptype, name, namesuffix, cast, value);
+      oss << fmt::format("GI_MODULE_INLINE const {} {}{} = {}{};", cpptype,
+          name, namesuffix, cast, value);
     } catch (skip &ex) {
       oss << "// SKIP constant " << name << "; " << ex.what();
     }
@@ -465,10 +467,10 @@ private:
       instance.tinfo.ctype = fmt::format("const {}*", instance.tinfo.dtype);
       // define helper function
       auto funcname = "_field_" + name + "_get";
-      auto funcdef =
-          fmt::format("static {} {} ({} {}) {{ return ({}) obj->{}; }}",
-              param.tinfo.ctype, funcname, instance.tinfo.ctype, instance.name,
-              param.tinfo.ctype, name);
+      auto funcdef = fmt::format(
+          "GI_MODULE_STATIC_OR_INLINE {} {} ({} {}) {{ return ({}) obj->{}; }}",
+          param.tinfo.ctype, funcname, instance.tinfo.ctype, instance.name,
+          param.tinfo.ctype, name);
       make_wrapper(funcname, funcdef, {param, instance});
     }
 
@@ -480,10 +482,11 @@ private:
       instance.tinfo.ctype = instance.tinfo.dtype + "*";
       // define helper function
       auto funcname = "_field_" + name + "_set";
-      auto funcdef = fmt::format("static void {} ({} {}, {} {}) {{ "
-                                 "obj->{} = (decltype(obj->{})) {}; }}",
-          funcname, instance.tinfo.ctype, instance.name, param.tinfo.ctype,
-          param.name, name, name, param.name);
+      auto funcdef =
+          fmt::format("GI_MODULE_STATIC_OR_INLINE void {} ({} {}, {} {}) {{ "
+                      "obj->{} = (decltype(obj->{})) {}; }}",
+              funcname, instance.tinfo.ctype, instance.name, param.tinfo.ctype,
+              param.name, name, name, param.name);
       // void return
       Parameter vparam;
       parse_typeinfo(GIR_VOID, vparam.tinfo);
@@ -1415,45 +1418,53 @@ public:
     };
 
     auto h_ns = tolower(ns) + ".hpp";
+    auto h_ns_inc = tolower(ns) + "_inc.hpp";
     auto h_ns_impl = tolower(ns) + "_impl.hpp";
 
     // generate overall includes
-    File nsh(ns, h_ns, false);
+    File nsh_inc(ns, h_ns_inc, false);
     // enable dl load coding
     if (h_libs && *h_libs) {
-      nsh << "#ifndef GI_DL" << std::endl;
-      nsh << "#define GI_DL 1" << std::endl;
-      nsh << "#endif" << std::endl;
+      nsh_inc << "#ifndef GI_DL" << std::endl;
+      nsh_inc << "#define GI_DL 1" << std::endl;
+      nsh_inc << "#endif" << std::endl;
     }
     if (ctx.options.expected) {
-      nsh << "#ifndef GI_EXPECTED" << std::endl;
-      nsh << "#define GI_EXPECTED 1" << std::endl;
-      nsh << "#endif" << std::endl;
+      nsh_inc << "#ifndef GI_EXPECTED" << std::endl;
+      nsh_inc << "#define GI_EXPECTED 1" << std::endl;
+      nsh_inc << "#endif" << std::endl;
     }
     if (ctx.options.const_method) {
-      nsh << "#ifndef GI_CONST_METHOD" << std::endl;
-      nsh << "#define GI_CONST_METHOD 1" << std::endl;
-      nsh << "#endif" << std::endl;
+      nsh_inc << "#ifndef GI_CONST_METHOD" << std::endl;
+      nsh_inc << "#define GI_CONST_METHOD 1" << std::endl;
+      nsh_inc << "#endif" << std::endl;
     }
     if (ctx.options.classimpl) {
-      nsh << "#ifndef GI_CLASS_IMPL" << std::endl;
-      nsh << "#define GI_CLASS_IMPL 1" << std::endl;
-      nsh << "#endif" << std::endl;
+      nsh_inc << "#ifndef GI_CLASS_IMPL" << std::endl;
+      nsh_inc << "#define GI_CLASS_IMPL 1" << std::endl;
+      nsh_inc << "#endif" << std::endl;
     }
-    nsh << std::endl;
-    nsh << make_include("gi/gi.hpp", false) << std::endl;
-    nsh << std::endl;
-    // include gi deps
-    for (auto &&d : dep_headers)
-      nsh << make_include(d, false) << std::endl;
-    nsh << std::endl;
+    nsh_inc << std::endl;
+    nsh_inc << make_include("gi/gi_inc.hpp", false) << std::endl;
+    nsh_inc << std::endl;
+    // preserve some behaviour for standard non-module code
+    nsh_inc << "#ifndef GI_MODULE_IN_INTERFACE" << std::endl;
+    nsh_inc << make_include("gi/gi.hpp", false) << std::endl;
+    nsh_inc << "#endif" << std::endl;
+    nsh_inc << std::endl;
+    // include gi deps; inc version
+    for (auto &&d : dep_headers) {
+      auto hd = boost::algorithm::replace_last_copy(d, ".hpp", "_inc.hpp");
+      nsh_inc << make_include(hd, false) << std::endl;
+    }
+    nsh_inc << std::endl;
     // package includes
     // in some cases, these are totally missing
     // so the headers will have to be supplied by extra header override
     // repo supplied
-    nsh << add_stub_include("_setup_pre_def.hpp") << std::endl;
+    nsh_inc << add_stub_include("_setup_pre_def.hpp") << std::endl;
     // user supplied
-    nsh << add_stub_include("_setup_pre.hpp") << std::endl;
+    nsh_inc << add_stub_include("_setup_pre.hpp") << std::endl;
     // include the above before the includes
     // (so as to allow tweaking some defines in the overrides)
     auto node = root_.get_child(EL_REPOSITORY);
@@ -1468,13 +1479,30 @@ public:
         if (pos != name.npos)
           name = name.substr(pos + 1);
       }
-      nsh << make_include(name, false) << std::endl;
+      nsh_inc << make_include(name, false) << std::endl;
     }
     // we may also need to tweak or fix things after usual includes
     // repo supplied
-    nsh << add_stub_include("_setup_post_def.hpp") << std::endl;
+    nsh_inc << add_stub_include("_setup_post_def.hpp") << std::endl;
     // user supplied
-    nsh << add_stub_include("_setup_post.hpp") << std::endl;
+    nsh_inc << add_stub_include("_setup_post.hpp") << std::endl;
+    nsh_inc << std::endl;
+
+    File nsh(ns, h_ns, false);
+    // include above part
+    nsh << make_include(h_ns_inc, true) << std::endl;
+    nsh << std::endl;
+    // gi deps; full version
+    nsh << "#ifndef GI_MODULE_NO_REC_INC" << std::endl;
+    for (auto &&d : dep_headers)
+      nsh << make_include(d, false) << std::endl;
+    nsh << "#endif" << std::endl;
+    // allow to tweak things (e.g. template specialization)
+    // prior to generated code declaration/definition
+    // repo supplied
+    nsh << add_stub_include("_extra_pre_def.hpp") << std::endl;
+    // user supplied
+    nsh << add_stub_include("_extra_pre.hpp") << std::endl;
     nsh << std::endl;
 
     // guard begin
@@ -1538,6 +1566,90 @@ public:
     auto cpp_ns = tolower(ns) + ".cpp";
     File cpp(ns, cpp_ns, false, false);
     cpp << make_include(h_ns_impl, true) << std::endl;
+
+    // NOTE it is not possible to provide (core) gi as a module,
+    // as it also provides a set of macros, and contains some forward
+    // declarations (ParamFlags, SignalFlags) which are only fully defined
+    // by generated code
+    // however, symbol/definitions are attached to module, so a later one
+    // can not define another one forward declared by another module
+    // in essence; modules break forward declarations
+    // so, 2 variants are created;
+    // + a separate one per namespace, but the "lowest" one is gobject,
+    //   which then also includes glib and gi
+    // + a recursive one, a module that combines all dependency ns,
+    //   so a large object and precompiled result
+    auto nsl = tolower(ns);
+    std::string glib_ns = "glib";
+    std::string gobject_ns = "gobject";
+    if (nsl != glib_ns) {
+      // lowest gobject is actually recursive
+      std::string modprefix{"gi.repo."};
+      bool is_gobject = nsl == gobject_ns;
+      if (!is_gobject) {
+        // module form; separate
+        auto cppm_ns = cpp_ns + "m";
+        File cppm(ns, cppm_ns, false, false);
+        auto module_templ = R"|(
+module;
+#define GI_INLINE 1
+#define GI_MODULE_IN_INTERFACE 1
+{0}
+export module {1};
+{2}
+GI_MODULE_BEGIN
+#define GI_MODULE_NO_REC_INC 1
+export {{
+{3}
+}}
+GI_MODULE_END
+)|";
+        auto modname = modprefix + nsl;
+        std::ostringstream moddeps;
+        bool got_gobject = false;
+        for (auto &&d : dep_headers) {
+          std::string path = fs::path(d).filename();
+          boost::algorithm::erase_all(path, ".hpp");
+          // sigh, glib/gobject collapsed along with core
+          // replace references in non-duplicate way
+          if (path == glib_ns)
+            path = gobject_ns;
+          if (path == gobject_ns) {
+            if (got_gobject) {
+              continue;
+            } else {
+              got_gobject = true;
+            }
+          }
+          moddeps << "import " << modprefix << path << ';' << std::endl;
+        }
+        cppm << fmt::format(module_templ, make_include(h_ns_inc, true), modname,
+            moddeps.str(), make_include(h_ns, true));
+      }
+
+      { // module form; recursive
+        auto cppm_ns = (is_gobject ? cpp_ns : nsl + "_rec.cpp") + "m";
+        File cppm(ns, cppm_ns, false, false);
+        auto module_templ = R"|(
+module;
+#define GI_INLINE 1
+#define GI_MODULE_IN_INTERFACE 1
+{0}
+export module {1};
+GI_MODULE_BEGIN
+#include "gi/gi.hpp"
+export {{
+{2}
+}}
+GI_MODULE_END
+)|";
+        auto modname = modprefix + nsl;
+        if (!is_gobject)
+          modname += ".rec";
+        cppm << fmt::format(module_templ, make_include(h_ns_inc, true), modname,
+            make_include(h_ns, true));
+      }
+    }
 
     // optional build tool convenience
     // generate refering files in rootdir

@@ -7,8 +7,19 @@
 
 #include "assert.h"
 
-//#define GI_INLINE 1
+#ifndef USE_GI_MODULE
+// no inline as the implementation is provided by other TUs
+// #define GI_INLINE 1
 #include <gst/gst.hpp>
+#else
+// optional, but recommended if gi macros are used
+#include <gi/gi_inc.hpp>
+// we also use some gst macros and api
+#include <gst/gst.h>
+// import used modules
+import gi.repo.gobject;
+import gi.repo.gst;
+#endif
 
 namespace GLib = gi::repository::GLib;
 namespace Gst = gi::repository::Gst;
