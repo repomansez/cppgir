@@ -25,7 +25,11 @@ endforeach
 boost_dep = dependency('boost', version : '>=1.58', required : true)
 
 # fmtlib
-fmtlib_dep = compiler.find_library('fmt', has_headers : ['fmt/format.h'], required: false)
+fmtlib_dep = dependency('fmt', required : false)
+if not fmtlib_dep.found()
+    # fallback for old version without pkg-config
+    fmtlib_dep = compiler.find_library('fmt', has_headers : ['fmt/format.h'], required : false)
+endif
 # check C++20 format
 has_format = compiler.compiles(files('cmake/cpp20_format.cpp'),
   args : ['-std=c++20'],

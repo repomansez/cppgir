@@ -7,6 +7,7 @@ if (POLICY CMP0069)
 endif ()
 project(cppgir VERSION 2.0.0)
 
+include(FindPkgConfig)
 include(GNUInstallDirs)
 include(CTest)
 enable_testing()
@@ -45,10 +46,16 @@ set(GIR_DIR ${CMAKE_INSTALL_FULL_DATADIR}/gir-1.0 CACHE STRING "extra GIR search
 find_package(Boost 1.58 REQUIRED)
 
 # check fmtlib
-find_path(FORMAT_INCLUDE_DIRS fmt/format.h)
-find_library(FORMAT_LIBRARIES fmt)
-if (${FORMAT_INCLUDE_DIRS} STREQUAL "FORMAT_INCLUDE_DIRS-NOTFOUND" OR
-    ${FORMAT_LIBRARIES} STREQUAL "FORMAT_LIBRARIES-NOTFOUND")
+pkg_check_modules(FORMAT fmt)
+if (FORMAT_FOUND)
+    set(FORMAT_LIBRARIES "${FORMAT_LDFLAGS}")
+else ()
+    # fallback for old version without pkg-config
+    find_path(FORMAT_INCLUDE_DIRS fmt/format.h)
+    find_library(FORMAT_LIBRARIES fmt)
+endif ()
+if ("${FORMAT_INCLUDE_DIRS}" STREQUAL "FORMAT_INCLUDE_DIRS-NOTFOUND" OR
+    "${FORMAT_LIBRARIES}" STREQUAL "FORMAT_LIBRARIES-NOTFOUND")
     set(HAVE_FMTLIB OFF)
 else()
     set(HAVE_FMTLIB ON)
@@ -162,7 +169,6 @@ else ()
 endif ()
 
 if (BUILD_EXAMPLES OR BUILD_TESTING)
-    include(FindPkgConfig)
     pkg_check_modules(GOBJECT gobject-2.0)
 endif ()
 if (BUILD_EXAMPLES)
