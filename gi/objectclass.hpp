@@ -675,7 +675,9 @@ private:
     // avoid inadvertent sink
     InitData id{0};
     id.instance = gi::wrap((GObject *)g_object_ref(instance), transfer_full);
+#if GI_CONFIG_EXCEPTIONS
     try {
+#endif
       auto self = new SubClass(id);
       // sanity check on ref
       if (floating && !g_object_is_floating(instance)) {
@@ -693,11 +695,13 @@ private:
       // self->setup is essentially run below at bottom of constructor chain)
       // this will then assign ownership of self to instance
       g_assert(self->gobj_() == (gpointer)instance);
+#if GI_CONFIG_EXCEPTIONS
     } catch (const std::exception &exc) {
       // bad things will happen
       report_exception(exc);
       g_critical("constructor failed in instance_init");
     }
+#endif
 
     return instance;
   }
