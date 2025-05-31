@@ -249,12 +249,10 @@ any time. However, for ease of use, some helper code is generated when an
 implemented interface is known at generation/compile time, as illustrated in
 the following snippet from an example
 
-```c++
     // use a cast if not known, either to a class or interface
     auto bin = gi::object_cast<Gst::Bin>(playbin_);
     // known at compile time; overloaded interface_ method
     auto cp = bin.interface_ (gi::interface_tag<Gst::ChildProxy>());
-```
 
 
 ### SUBCLASS IMPLEMENTATION API
@@ -305,58 +303,57 @@ can be defined that acts as a surrogate constructor.
 So, how to subclass then? By a slight twist by using the `impl` namespace
 variations, as in following excerpt from an example:
 
-```c++
-class TreeViewFilterWindow : public Gtk::impl::WindowImpl
-{
-  // ...
-public:
-  // Assume (hypothetically) that Window also implements FakeInterface
-  // with a set_focus method, then a compilation failure will be triggered (as
-  // it can no longer be detected whether set_focus is defined in this class).
-  // Then the following inner struct is needed to resolve so manually;
-  struct DefinitionData
-  {
-    // the last parameter specifies whether the method is defined
-    // (which may well be false in all class/interface cases if not defined)
-    GI_DEFINES_MEMBER(WindowClassDef, set_focus, true)
-    GI_DEFINES_MEMBER(FakeInterfaceDef, set_focus, false)
-  };
-  // NOTE for the auto-detection to work, the methods must be accessible
-  // so either they should be defined public, or (e.g.) WindowClassDef
-  // must be declared friend, or the above manual resolution can be used.
+    class TreeViewFilterWindow : public Gtk::impl::WindowImpl
+    {
+      // ...
+    public:
+      // Assume (hypothetically) that Window also implements FakeInterface
+      // with a set_focus method, then a compilation failure will be triggered (as
+      // it can no longer be detected whether set_focus is defined in this class).
+      // Then the following inner struct is needed to resolve so manually;
+      struct DefinitionData
+      {
+        // the last parameter specifies whether the method is defined
+        // (which may well be false in all class/interface cases if not defined)
+        GI_DEFINES_MEMBER(WindowClassDef, set_focus, true)
+        GI_DEFINES_MEMBER(FakeInterfaceDef, set_focus, false)
+      };
+      // NOTE for the auto-detection to work, the methods must be accessible
+      // so either they should be defined public, or (e.g.) WindowClassDef
+      // must be declared friend, or the above manual resolution can be used.
 
-  // this (super)constructor signature leads to a C++ side type
-  TreeViewFilterWindow () : Gtk::impl::WindowImpl (this)
-  {
-    // ...
-  }
+      // this (super)constructor signature leads to a C++ side type
+      TreeViewFilterWindow () : Gtk::impl::WindowImpl (this)
+      {
+        // ...
+      }
 
-  // this (super)constructor signature leads to a C-side type
-  // NOTE InitData is not (easily) instantiated,
-  //    so this constructor is only used by the internal C-side mechanics
-  TreeViewFilterWindow (const InitData &id)
-      : Gtk::impl::WindowImpl (this, id, "TreeViewFilterWindow")
+      // this (super)constructor signature leads to a C-side type
+      // NOTE InitData is not (easily) instantiated,
+      //    so this constructor is only used by the internal C-side mechanics
+      TreeViewFilterWindow (const InitData &id)
+          : Gtk::impl::WindowImpl (this, id, "TreeViewFilterWindow")
 
-  void set_focus_ (Gtk::Widget focus) noexcept override
-  {
-  }
+      void set_focus_ (Gtk::Widget focus) noexcept override
+      {
+      }
 
-  // the above constructor is also re-used during (C-side) type registration
-  // (in that case with an "empty" id and no associated GObject setup)
-  // that can avoided by providing a separate ...
-  GType get_type_()
-  {
-    // no interfaces, properties or signals to declare
-    return register_type_<TreeViewFilterWindow>("TreeViewFilterWindow", 0, {}, {}, {});
-  }
-};
+      // the above constructor is also re-used during (C-side) type registration
+      // (in that case with an "empty" id and no associated GObject setup)
+      // that can avoided by providing a separate ...
+      GType get_type_()
+      {
+        // no interfaces, properties or signals to declare
+        return register_type_<TreeViewFilterWindow>("TreeViewFilterWindow", 0, {}, {}, {});
+      }
+    };
 
-// create an instance of (either) type
-// it prefers the latter C-side type, if supported, and supports extra arguments
-// (a second template parameter allows for specific selection,
-// see code comments and examples for details)
-gi::make_ref<TreeViewFilterWindow>()
-```
+    // create an instance of (either) type
+    // it prefers the latter C-side type, if supported, and supports extra arguments
+    // (a second template parameter allows for specific selection,
+    // see code comments and examples for details)
+    gi::make_ref<TreeViewFilterWindow>()
+
 Parent (class or interface) methods can then be overridden or implemented
 in the usual way by simply defining them in the subclass.  It is also possible
 to define custom signal and properties in the subclass, as illustrated in the
@@ -424,10 +421,8 @@ the namespaces' `.cpp`, as is also done in this repo's CMake build setup.
 There is one other shortcut build setup that is illustrated by the `gtk-obj.cpp`
 example file, which includes all definitions (recursively):
 
-```c++
-#define GI_INCLUDE_IMPL 1
-#include <gtk/gtk.hpp>
-```
+    #define GI_INCLUDE_IMPL 1
+    #include <gtk/gtk.hpp>
 
 Note, however, this is only possible if there is exactly 1 top-level namespace,
 as doing this for several namespaces will lead to duplicate definitions.
