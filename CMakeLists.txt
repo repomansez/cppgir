@@ -249,7 +249,7 @@ if (GOBJECT_FOUND)
     set(EXAMPLE_NS ${EXAMPLE_NS} GObject-2.0)
 endif ()
 
-if (GIO_FOUND AND PLAIN_API)
+if (GIO_FOUND)
     add_executable(example-gio EXCLUDE_FROM_ALL examples/gio.cpp)
     target_compile_options(example-gio PRIVATE ${GIO_CFLAGS})
     target_link_libraries(example-gio PRIVATE ${GIO_LDFLAGS})
