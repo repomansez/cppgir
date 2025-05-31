@@ -15,6 +15,13 @@ using expected = nonstd::expected<T, E>;
 using expected = std::expected<T, E>;
 #endif
 
+template<typename E>
+#ifdef expected_lite_VERSION
+using unexpected = nonstd::unexpected_type<E>;
+#else
+using unexpected = std::unexpected<E>;
+#endif
+
 // standardize on glib error
 template<typename T>
 using result = expected<T, repository::GLib::Error>;
@@ -23,27 +30,27 @@ namespace detail
 {
 // only use nonstd if it does not delegate to std (in incomplete way)
 #if defined(expected_lite_VERSION) && !nsel_USES_STD_EXPECTED
-inline nonstd::unexpected_type<repository::GLib::Error>
-make_unexpected(GError *error)
-{
-  assert(error);
-  return nonstd::make_unexpected(repository::GLib::Error(error));
-}
-
-inline nonstd::unexpected_type<repository::GLib::Error>
+inline unexpected<repository::GLib::Error>
 make_unexpected(repository::GLib::Error error)
 {
   assert(error);
   return nonstd::make_unexpected(std::move(error));
 }
 #else
-inline std::unexpected<repository::GLib::Error>
+inline unexpected<repository::GLib::Error>
+make_unexpected(repository::GLib::Error error)
+{
+  assert(error);
+  return std::unexpected<repository::GLib::Error>(std::move(error));
+}
+#endif
+
+inline unexpected<repository::GLib::Error>
 make_unexpected(GError *error)
 {
   assert(error);
-  return std::unexpected<repository::GLib::Error>(error);
+  return make_unexpected(repository::GLib::Error(error));
 }
-#endif
 } // namespace detail
 
 // no forwarding reference; T must be non-reference type
