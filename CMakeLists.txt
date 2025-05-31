@@ -5,6 +5,10 @@ endif ()
 if (POLICY CMP0069)
     cmake_policy(SET CMP0069 NEW)
 endif ()
+if (POLICY CMP0167)
+    # try to use FindBoost for now
+    cmake_policy(SET CMP0167 OLD)
+endif ()
 project(cppgir VERSION 2.0.0)
 
 include(FindPkgConfig)
