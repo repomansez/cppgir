@@ -62,8 +62,10 @@ template<typename T>
 T
 expect(gi::result<T> &&t)
 {
-  if (!t)
+  if (!t) {
+    g_critical("error result %s", t.error().what());
     detail::try_throw(std::move(t.error()));
+  }
   return std::move(*t);
 }
 

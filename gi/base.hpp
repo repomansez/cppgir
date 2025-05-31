@@ -19,6 +19,19 @@ namespace gi
 {
 namespace detail
 {
+inline std::string
+exception_desc(const std::exception &e)
+{
+  auto desc = e.what();
+  return desc ? desc : typeid(e).name();
+}
+
+inline std::string
+exception_desc(...)
+{
+  return "[unknown]";
+}
+
 template<typename E>
 [[noreturn]] inline void
 try_throw(E &&e)
@@ -26,7 +39,7 @@ try_throw(E &&e)
 #if GI_CONFIG_EXCEPTIONS
   throw std::forward<E>(e);
 #else
-  (void)e;
+  g_critical("no throw exception; %s", exception_desc(e).c_str());
   abort();
 #endif
 }

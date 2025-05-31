@@ -10,19 +10,6 @@ namespace gi
 {
 namespace detail
 {
-inline std::string
-exception_desc(const std::exception &e)
-{
-  auto desc = e.what();
-  return desc ? desc : typeid(e).name();
-}
-
-inline std::string
-exception_desc(...)
-{
-  return "[unknown]";
-}
-
 #if GI_CONFIG_EXCEPTIONS
 
 inline ::GError **
