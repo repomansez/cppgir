@@ -271,12 +271,16 @@ public:
         for (int j = 0; j < ntags; ++j) {
           auto tname = taglist.nth_tag_name(j);
           auto value = taglist.get_value_index(tname, 0);
+#if GI_CONFIG_EXCEPTIONS
           try {
+#endif
             auto sval = value.transform_value<std::string>();
             oss << "  " << tname << ": " << sval << std::endl;
+#if GI_CONFIG_EXCEPTIONS
           } catch (...) {
             // could be object or otherwise, never mind
           }
+#endif
         }
       }
     }
@@ -364,11 +368,15 @@ main(int argc, char **argv)
   std::string url = argv[1];
   // make it URL if not so
   if (!Gst::Uri::is_valid(url)) {
+#if GI_CONFIG_EXCEPTIONS
     try {
+#endif
       url = gi::expect(Gst::filename_to_uri(url));
+#if GI_CONFIG_EXCEPTIONS
     } catch (const GLib::Error &ex) {
       die(ex.what());
     }
+#endif
   }
 
   say("Playing " + url);
