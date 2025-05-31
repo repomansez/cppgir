@@ -1904,8 +1904,10 @@ process_element_function(GeneratorContext &_ctx, const std::string _ns,
   func.c_id = (kind == EL_VIRTUAL_METHOD) ? klasstype + "::" + c_name : c_name;
   // global qualifier needed as c_name might otherwise resolve wrongly
   // e.g. if g_mkdir is macro to mkdir (and resolve to namespaced mkdir)
+  // in case of dl loading, the symbol name is needed as-is
   std::string qualifier =
-      (kind == EL_FUNCTION || kind == EL_METHOD) ? "::" : "";
+      (kind == EL_FUNCTION || kind == EL_METHOD) && !_ctx.options.dl ? "::"
+                                                                     : "";
   func.functionexp = kind == EL_VIRTUAL_METHOD
                          ? fmt::format("get_struct_()->{}", c_name)
                          : qualifier + c_name;
