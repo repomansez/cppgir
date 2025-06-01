@@ -174,3 +174,20 @@ endif
 
 cppgir_dep = declare_dependency(include_directories: inc)
 meson.override_dependency('cppgir', cppgir_dep)
+
+# manpage
+ronn = find_program('ronn', native : true, required : false)
+if not ronn.found()
+  message('ronn manpage processor not found; not building manpage')
+elif get_option('build_doc')
+  message('building manpage')
+  manpage = 'cppgir.1'
+  custom_target(manpage, command : [ronn, '--roff', '--pipe', '@INPUT@'],
+    capture : true, input : ['docs/cppgir.md'], output : manpage,
+    install : true, install_dir : join_paths(get_option('mandir'), 'man1'))
+endif
+
+# documentation, including examples
+docdir = get_option('datadir') / 'doc' / 'cppgir'
+install_data('README.md', 'docs/cppgir.md', install_dir : docdir)
+install_subdir('examples', install_dir : docdir)

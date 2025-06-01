@@ -18,3 +18,8 @@ option('link_stdfs', type : 'boolean',
   value : false,
   description : 'link to stdc++fs'
 )
+
+option('build_doc', type : 'boolean',
+  value : true,
+  description : 'build documentation'
+)
