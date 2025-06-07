@@ -242,8 +242,10 @@ if (EXAMPLES_DL AND EXAMPLES_EXPECTED)
     set(PLAIN_API OFF)
 endif ()
 
-include(CheckCXXCompilerFlag)
-check_cxx_compiler_flag("-mxgot" NEEDS_LARGE_GOT)
+if (BUILD_EXAMPLES)
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag("-mxgot" NEEDS_LARGE_GOT)
+endif ()
 
 if (GOBJECT_FOUND)
     add_executable(example-gobject EXCLUDE_FROM_ALL examples/gobject.cpp)
