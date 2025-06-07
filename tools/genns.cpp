@@ -1021,7 +1021,13 @@ constexpr static TypeInitData factory()
     File out_impl(ns, fname_impl, false);
 
     // a superclass needs full declaration (not only forward declaration)
-    out_decl << make_dep_include(parent.girname);
+    // skip include for GObject, which would lead to object.hpp,
+    // which is not generated in GObject namespace, but rather provided by gi
+    // so it actually references gi/object.hpp, which is only works if gi/
+    // is part of the include path, which is a bit confusing/messy
+    // (as it is/should always be referenced by gi/xyz, e.g. gi/gi.hpp)
+    if (parent.girname != GIR_GOBJECT)
+      out_decl << make_dep_include(parent.girname);
     out_decl << std::endl;
 
     // implemented interfaces are also dependency
