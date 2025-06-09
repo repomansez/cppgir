@@ -60,8 +60,8 @@ add_custom_target(generate DEPENDS ${GENERATED_DIR})
 
 # need the code and libs and especially GIRs
 include(FindPkgConfig)
-pkg_check_modules(GOBJECT IMPORTED_TARGET gobject-2.0)
-pkg_check_modules(GIO IMPORTED_TARGET gio-2.0 gio-unix-2.0)
+pkg_check_modules(GOBJECT REQUIRED IMPORTED_TARGET gobject-2.0)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
 
 # (actually) needs no generated code, but it needs basic libs
 add_executable(ext-gobject src/ext-gobject.cpp)
