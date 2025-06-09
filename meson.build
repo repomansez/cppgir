@@ -152,14 +152,14 @@ pkgconfig = import('pkgconfig')
 
 pkgconfig.generate(name: 'cppgir',
   version : meson.project_version(),
-  subdirs : ['cppgir', 'cppgir' / 'gi', 'cppgir' / 'override'],
+  subdirs : ['cppgir', 'cppgir' / 'override'],
   description : 'GObject Introspection C++ wrapper generator.'
 )
 
 install_subdir('gi', install_dir : 'include' / 'cppgir')
 install_subdir('override', install_dir : 'include' / 'cppgir')
 
-inc = include_directories('.', 'gi', 'override')
+inc = include_directories('.', 'override')
 if not has_expected
   expected_lite_include = 'expected-lite' / 'include'
   if not fs.exists(expected_lite_include / 'nonstd' / 'expected.hpp')
