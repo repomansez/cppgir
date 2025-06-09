@@ -45,6 +45,10 @@ set_property(CACHE BUILD_FMT PROPERTY STRINGS AUTO FMTLIB STDFORMAT)
 set(GTK_MAJOR GTK3 CACHE STRING "gtk version")
 set_property(CACHE GTK_MAJOR PROPERTY STRINGS GTK3 GTK4)
 set(GIR_DIR ${CMAKE_INSTALL_FULL_DATADIR}/gir-1.0 CACHE STRING "extra GIR search directory")
+# the following will have gir-1.0 appended (for legacy reasons)
+# best left as-is to follow standard GIR search
+set(GIR_DEFAULT_DIRS "/usr/local/${CMAKE_INSTALL_DATADIR}:/usr/${CMAKE_INSTALL_DATADIR}"
+    CACHE STRING "fallback GIR search prefix paths (to be suffixed with gir-1.0)")
 
 ## CONTENT ##
 
@@ -114,13 +118,15 @@ add_executable(cppgir tools/cppgir.cpp
 target_link_libraries(cppgir Boost::boost)
 if (UNIX)
     # add fixed fallback search places
-    set(GI_DEFAULT_GIRPATH "/usr/${CMAKE_INSTALL_DATADIR}:/usr/local/${CMAKE_INSTALL_DATADIR}")
     target_compile_definitions(cppgir PRIVATE
-        -DDEFAULT_GIRPATH=${GI_DEFAULT_GIRPATH}
         -DGI_GIR_DIR=${GIR_DIR}
         -DGI_DATA_DIR=${CMAKE_INSTALL_FULL_DATADIR}/gir-1.0
-        -DGI_DEF_DIR=/usr/share/gir-1.0
     )
+    if (GIR_DEFAULT_DIRS)
+        target_compile_definitions(cppgir PRIVATE
+            -DDEFAULT_GIRPATH=${GIR_DEFAULT_DIRS}
+        )
+    endif ()
 endif ()
 if (BUILD_EMBED_IGNORE)
     # generate embedded ignore data

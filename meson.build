@@ -114,15 +114,16 @@ endif
 # gir search path
 if host_machine.system() != 'windows'
   # add fixed fallback search places
-  gi_default_girpath = '/usr/@0@:/usr/local/@0@'.format(get_option('datadir'))
   cppgir_args += [
-    f'-DDEFAULT_GIRPATH=@gi_default_girpath@',
     f'-DGI_DATA_DIR=@gi_install_full_datadir@/gir-1.0',
-    '-DGI_DEF_DIR=/usr/share/gir-1.0'
   ]
   gir_dir = get_option('gir_dir')
   if gir_dir != ''
     cppgir_args += [f'-DGI_GIR_DIR=@gir_dir@']
+  endif
+  gir_default_dirs = get_option('gir_default_dirs')
+  if gir_default_dirs != ''
+    cppgir_args += [f'-DDEFAULT_GIRPATH=@gir_default_dirs@']
   endif
 endif
 
