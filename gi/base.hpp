@@ -145,7 +145,8 @@ struct is_type_complete : public std::false_type
 {};
 
 template<typename T>
-struct is_type_complete<T, typename if_valid_type<decltype(sizeof(T))>::type>
+struct is_type_complete<T, typename if_valid_type<decltype(sizeof(
+                               typename std::decay<T>::type))>::type>
     : public std::true_type
 {};
 

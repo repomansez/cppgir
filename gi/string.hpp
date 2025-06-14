@@ -34,22 +34,42 @@ struct converter_base : public std::true_type
   typedef To to_type;
 };
 
-// check whether conversion possible
+// conversion check for complete type
 template<typename From, typename To, typename Enable = void>
-struct is_convertible : public std::false_type
+struct is_convertible_impl : public std::false_type
 {};
 
 template<typename From, typename To>
-struct is_convertible<From, To,
+struct is_convertible_impl<From, To,
     typename std::enable_if<std::is_base_of<To, From>::value>::type>
     : public std::false_type
 {};
 
 template<typename From, typename To>
-struct is_convertible<From, To,
-    typename std::enable_if<std::is_pointer<
-        typename converter<From, To>::from_type *>::value>::type>
+struct is_convertible_impl<From, To,
+    typename std::enable_if<!std::is_base_of<To, From>::value &&
+                            std::is_pointer<typename converter<From,
+                                To>::from_type *>::value>::type>
     : public std::true_type
+{};
+
+template<typename From, typename To, bool complete>
+struct is_convertible_pre
+{
+  using type = std::false_type;
+};
+
+template<typename From, typename To>
+struct is_convertible_pre<From, To, true>
+{
+  using type = is_convertible_impl<From, To>;
+};
+
+// check whether conversion possible
+// reject incomplete forward declared types
+template<typename From, typename To, typename Enable = void>
+struct is_convertible : public is_convertible_pre<From, To,
+                            gi::traits::is_type_complete<To>::value>::type
 {};
 } // namespace convert
 
