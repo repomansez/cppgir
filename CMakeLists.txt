@@ -36,8 +36,6 @@ option(BUILD_EXAMPLES_MODULES "build module examples" OFF)
 option(BUILD_EXAMPLES_FORCE "build failing module examples" OFF)
 set(BUILD_EXAMPLES_OPTIONS "" CACHE STRING "example compile options")
 option(BUILD_EMBED_IGNORE "embed default ignore" OFF)
-option(EXAMPLES_EXPECTED "use expected<> in examples" OFF)
-option(EXAMPLES_DL "use dynamic symbol load in examples" OFF)
 option(INTERNAL_EXPECTED "use internal expected-lite" ON)
 option(LINK_STDFS "link to stdc++fs" OFF)
 set(BUILD_FMT AUTO CACHE STRING "format library")
@@ -220,20 +218,18 @@ endif ()
 
 # generated wrappers' dir
 set (GENERATED_DIR_DEFAULT "/tmp/gi")
-set (GENERATED_ARGS "")
 set (EXAMPLES_LIBS "")
-if (EXAMPLES_EXPECTED)
-    set (GENERATED_DIR_DEFAULT "${GENERATED_DIR_DEFAULT}_expected")
-    set (GENERATED_ARGS "${GENERATED_ARGS}" "--expected")
-endif ()
-if (EXAMPLES_DL)
-    set (GENERATED_DIR_DEFAULT "${GENERATED_DIR_DEFAULT}_dl")
-    set (GENERATED_ARGS "${GENERATED_ARGS}" "--dl")
-    set (EXAMPLES_LIBS ${CMAKE_DL_LIBS})
-endif ()
 if (NOT GENERATED_DIR)
     set (GENERATED_DIR ${GENERATED_DIR_DEFAULT})
 endif ()
+# arguments to generator
+if (NOT DEFINED GENERATED_ARGS_DEFAULT)
+    set(GENERATED_ARGS_DEFAULT --class --class-full --call-args 0)
+endif ()
+if (NOT DEFINED GENERATED_ARGS_EXTRA)
+    set(GENERATED_ARGS_EXTRA "")
+endif ()
+set (GENERATED_ARGS ${GENERATED_ARGS_DEFAULT} ${GENERATED_ARGS_EXTRA})
 
 set(EXAMPLE_TARGETS "")
 set(EXAMPLE_NS "")
@@ -242,8 +238,11 @@ set(EXAMPLE_NS "")
 # to keep examples straight and simple,
 # only few of them are adjusted to handle that scenario
 set(PLAIN_API ON)
-if (EXAMPLES_DL AND EXAMPLES_EXPECTED)
-    set(PLAIN_API OFF)
+if ("${GENERATED_ARGS}" MATCHES "--dl")
+    set (EXAMPLES_LIBS ${CMAKE_DL_LIBS})
+    if ("${GENERATED_ARGS}" MATCHES "--expected")
+        set(PLAIN_API OFF)
+    endif ()
 endif ()
 
 if (BUILD_EXAMPLES)
@@ -417,9 +416,8 @@ endif ()
 add_custom_command(OUTPUT ${GENERATED_DIR}
     COMMENT "Generating wrapper code for: ${EXAMPLE_NS}"
     DEPENDS cppgir ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE} ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
-    COMMAND cppgir --class --class-full
-        ${GENERATED_IGNORE}
-        ${GENERATED_ARGS} --output ${GENERATED_DIR} ${EXAMPLE_NS}
+    COMMAND cppgir ${GENERATED_ARGS} ${GENERATED_IGNORE}
+        --output ${GENERATED_DIR} ${EXAMPLE_NS}
     COMMAND cmake -E touch_nocreate ${GENERATED_DIR}
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR})
 
