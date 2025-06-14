@@ -444,6 +444,35 @@ struct interface_tag
   typedef Interface type;
 };
 
+// CallArgs minimal helper type
+// only provide what is needed
+// not intended for general use, even though not in internal namespace
+template<typename T>
+class required
+{
+  T data_;
+
+public:
+  constexpr required(T v) : data_(std::move(v)) {}
+  constexpr operator T &() &noexcept { return data_; }
+  constexpr operator T &&() &&noexcept { return std::move(data_); }
+  constexpr T &value() &noexcept { return data_; }
+  constexpr T &&value() &&noexcept { return std::move(data_); }
+};
+
+// helper tag type to aid in overload resolution of CallArgs
+// this is used as the first argument of a (non-plain) signature variant
+// (since it may otherwise have only 1 struct argument, like the plain variant)
+template<typename... CA_TAG>
+using ca = std::tuple<CA_TAG...>;
+
+struct ca_tag
+{};
+struct ca_in_tag : public ca_tag
+{};
+// convenience abbreviation
+using ca_in = ca<ca_in_tag>;
+
 #if GI_DL
 namespace detail
 {

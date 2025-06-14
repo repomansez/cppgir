@@ -209,7 +209,7 @@ private:
       // need to generate namespaced function members
       std::ostringstream oss_decl;
       std::ostringstream oss_impl;
-      std::set<std::string> dummy;
+      DepsSet dummy;
       for (const auto &n : node) {
         if (n.first == EL_FUNCTION) {
           process_element_function(n, oss_decl, oss_impl, "", "", dummy);
@@ -339,7 +339,7 @@ private:
 
   void process_element_property(const pt::ptree::value_type &entry,
       std::ostream &out, std::ostream &impl, const std::string &klass,
-      std::set<std::string> &deps) const
+      DepsSet &deps) const
   {
     auto &node = entry.second;
 
@@ -388,7 +388,7 @@ private:
 
   void process_element_field(const pt::ptree::value_type &entry,
       std::ostream &out, std::ostream &impl, const std::string &klass,
-      const std::string &klasstype, std::set<std::string> &deps) const
+      const std::string &klasstype, DepsSet &deps) const
   {
     auto &node = entry.second;
 
@@ -497,11 +497,11 @@ private:
 
   FunctionDefinition process_element_function(
       const pt::ptree::value_type &entry, std::ostream &out, std::ostream &impl,
-      const std::string &klass, const std::string &klasstype,
-      std::set<std::string> &deps) const
+      const std::string &klass, const std::string &klasstype, DepsSet &deps,
+      std::ostream *call_args = nullptr) const
   {
-    return ::process_element_function(
-        ctx, ns, entry, out, impl, klass, klasstype, deps, allow_deprecated_);
+    return ::process_element_function(ctx, ns, entry, out, impl, klass,
+        klasstype, deps, call_args, allow_deprecated_);
   }
 
   // unqualify (current ns qualifed) type
@@ -536,14 +536,34 @@ private:
                : EMPTY;
   }
 
-  std::string make_dep_declare(const std::set<std::string> &deps) const
+  std::string make_dep_declare(const DepsSet &deps, bool only_ns = false) const
   {
     std::ostringstream oss;
-    for (const auto &d : deps) {
+    NamespaceGuard nsg(oss);
+    std::string last_ns;
+    for (const auto &de : deps) {
+      if (last_ns != de.first) {
+        oss << std::endl;
+        nsg.pop();
+        last_ns = de.first;
+        if (!last_ns.empty())
+          nsg.push(last_ns, false);
+      }
+      if (only_ns && last_ns.empty())
+        continue;
+      const auto &d = de.second;
+      if (d.size() > 7 && (d[6] == ' ' || d[7] == ' ')) {
+        // there is a space in there, so it is not just a type name
+        // but rather struct/class XXX (a CallArgs case)
+        oss << d << ';' << std::endl;
+        continue;
+      }
       auto c = unqualify(d);
       if (!is_qualified(c))
         oss << "class " << c << ";" << std::endl;
     }
+    // apparently guard destructor runs too late
+    nsg.pop();
     return oss.str();
   }
 
@@ -867,7 +887,7 @@ constexpr static TypeInitData factory()
 
   std::vector<TypeInfo> record_collect_interfaces(
       const pt::ptree::value_type &entry, const TypeInfo &current,
-      const TypeInfo &parent, std::set<std::string> &deps) const
+      const TypeInfo &parent, DepsSet &deps) const
   {
     auto &repo = ctx.repo;
     auto &node = entry.second;
@@ -917,7 +937,7 @@ constexpr static TypeInitData factory()
         logger(Log::WARNING, "{} implements unknown interface {}", name, n);
         continue;
       }
-      deps.insert(itf.cpptype);
+      deps.insert({"", itf.cpptype});
       interfaces.push_back(itf);
     }
 
@@ -926,7 +946,8 @@ constexpr static TypeInitData factory()
 
   // returns (decl header name, impl header name)
   std::tuple<std::string, std::string> process_element_record(
-      const pt::ptree::value_type &entry, bool onlyverify) const
+      const pt::ptree::value_type &entry, bool onlyverify,
+      std::ostream *call_args = nullptr) const
   {
     auto &kind = entry.first;
     auto &node = entry.second;
@@ -986,7 +1007,7 @@ constexpr static TypeInitData factory()
     std::ostringstream oss_decl, oss_class_decl;
     std::ostringstream oss_impl, oss_class_impl;
     VirtualMethods vmethods;
-    std::set<std::string> deps;
+    DepsSet deps;
     for (const auto &n : node) {
       auto el = n.first;
       int introspectable = get_attribute<int>(n.second, AT_INTROSPECTABLE, 1);
@@ -996,12 +1017,12 @@ constexpr static TypeInitData factory()
         if (el == EL_FUNCTION || el == EL_CONSTRUCTOR || el == EL_METHOD ||
             el == EL_SIGNAL) {
           process_element_function(
-              n, oss_decl, oss_impl, qnamebase, name, deps);
+              n, oss_decl, oss_impl, qnamebase, name, deps, call_args);
         } else if (el == EL_VIRTUAL_METHOD && introspectable &&
                    ctx.options.classimpl) {
           // placeholder replaced suitably later on
-          auto def = process_element_function(
-              n, oss_class_decl, oss_class_impl, CLASS_PLACEHOLDER, name, deps);
+          auto def = process_element_function(n, oss_class_decl, oss_class_impl,
+              CLASS_PLACEHOLDER, name, deps, call_args);
           if (def.name.size())
             vmethods.push_back({def.name, def});
         } else if (el == EL_FIELD && introspectable) {
@@ -1040,7 +1061,7 @@ constexpr static TypeInitData factory()
 
     // all declarations are included prior to implementation
     // forward class declarations in declaration
-    deps.erase(current.cpptype);
+    deps.erase({"", current.cpptype});
     out_decl << make_dep_declare(deps);
     out_decl << std::endl;
 
@@ -1338,6 +1359,7 @@ public:
     auto h_callbacks_impl = "_callbacks_impl.hpp";
     auto h_functions = "_functions.hpp";
     auto h_functions_impl = "_functions_impl.hpp";
+    auto h_call_args = "_callargs.hpp";
 
     File enums(ns, h_enums, false);
     File flags(ns, h_flags, false);
@@ -1346,6 +1368,12 @@ public:
     File callbacks_impl(ns, h_callbacks_impl);
     File functions(ns, h_functions);
     File functions_impl(ns, h_functions_impl);
+
+    // setup CallArgs handling
+    // the definition of a CallArgs requires complete types for fields
+    // so it will have to be among the last header file, collected as we go
+    // actual file handled below
+    std::ostringstream call_args;
 
     entry_processor proc_pass_1 = [&](const pt::ptree::value_type &n) {
       auto &el = n.first;
@@ -1364,7 +1392,7 @@ public:
       auto &el = n.first;
       if ((el == EL_RECORD || el == EL_OBJECT || el == EL_INTERFACE) &&
           visit_ok(n)) {
-        process_element_record(n, true);
+        process_element_record(n, true, &call_args);
       }
     };
     process_entries(tree_, proc_pass_class);
@@ -1372,7 +1400,7 @@ public:
     // so the known classes will be declared/defined
     // check what callback typedefs that allows for
     // check class types we can handle and will provide a definition for
-    std::set<std::string> cb_deps;
+    DepsSet cb_deps;
     std::ostringstream cb_decl;
     entry_processor proc_pass_callbacks = [&](const pt::ptree::value_type &n) {
       auto &el = n.first;
@@ -1391,20 +1419,40 @@ public:
     // now we know all supported types and supported callbacks
     // pass over class types again and fill in
     std::set<std::pair<std::string, std::string>> includes;
-    std::set<std::string> dummy;
+    DepsSet functions_deps;
+    std::ostringstream functions_decl;
     entry_processor proc_pass_2 = [&](const pt::ptree::value_type &n) {
       auto &el = n.first;
       if ((el == EL_RECORD || el == EL_OBJECT || el == EL_INTERFACE) &&
           visit_ok(n)) {
-        auto &&res = process_element_record(n, false);
+        auto &&res = process_element_record(n, false, &call_args);
         includes.insert({std::get<0>(res), std::get<1>(res)});
       } else if (el == EL_FUNCTION && visit_ok(n)) {
-        process_element_function(n, functions, functions_impl, "", "", dummy);
+        // all types known now, so include CallArgs directly
+        process_element_function(n, functions_decl, functions_impl, "", "",
+            functions_deps, &call_args);
       } else if ((el == EL_ENUM || el == EL_FLAGS) && visit_ok(n)) {
         process_element_enum(n, functions, &functions_impl);
       }
     };
     process_entries(tree_, proc_pass_2);
+
+    // write functions
+    // need to declare CallArgs deps first
+    // only those, as the others are already all declared by this stage
+    if (auto fd = make_dep_declare(functions_deps, true); fd.size())
+      functions << fd << std::endl;
+    functions << functions_decl.str();
+
+    // generate callargs
+    if (call_args.tellp()) {
+      File ca(ns, h_call_args);
+      NamespaceGuard nsg_decl(ca);
+      nsg_decl.push(GI_NS_ARGS, false);
+      ca << call_args.str();
+    } else {
+      h_call_args = nullptr;
+    }
 
     auto add_stub_include = [this](const std::string &suffix) {
       auto fpath = (fs::path(tolower(ns)) / (tolower(ns) + suffix)).native();
@@ -1448,6 +1496,11 @@ public:
     if (ctx.options.classimpl) {
       nsh_inc << "#ifndef GI_CLASS_IMPL" << std::endl;
       nsh_inc << "#define GI_CLASS_IMPL 1" << std::endl;
+      nsh_inc << "#endif" << std::endl;
+    }
+    if (ctx.options.call_args >= 0) {
+      nsh_inc << "#ifndef GI_CALL_ARGS" << std::endl;
+      nsh_inc << "#define GI_CALL_ARGS " << ctx.options.call_args << std::endl;
       nsh_inc << "#endif" << std::endl;
     }
     nsh_inc << std::endl;
@@ -1526,6 +1579,9 @@ public:
     nsh << std::endl;
     // global functions when we have seen all else
     nsh << make_include(h_functions, true) << std::endl;
+    // all collected CallArgs
+    if (h_call_args)
+      nsh << make_include(h_call_args, true) << std::endl;
     nsh << std::endl;
     // allow for override/supplements
     // repo supplied

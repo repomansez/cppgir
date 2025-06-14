@@ -230,6 +230,7 @@ main(int argc, char *argv[])
   bool use_expected{};
   bool const_method{};
   bool output_top{};
+  int call_args{-1};
   bool dump_ignore{};
   std::string gir_path;
 
@@ -266,6 +267,9 @@ main(int argc, char *argv[])
       {"output-top", "GI_OUTPUT_TOP",
           "generate convenience wrappers in output dir",
           make_parser(&output_top)},
+      {"call-args", "GI_CALL_ARGS",
+          "(if >= 0) min #optional arguments to enable a CallArgs variant",
+          make_parser(&call_args)},
   };
 
   // optionally dump embedded ignore
@@ -308,7 +312,7 @@ main(int argc, char *argv[])
 {} [options] girs...
 
 Supported options and environment variables
-(specify 0 or 1 as variable value for a boolean switch):
+(specify 0 or 1 as environment variable value for a boolean switch):
 
 )|");
     helpdesc = fmt::format(tmpl, argv[0]);
@@ -472,6 +476,7 @@ Supported options and environment variables
   options.expected = use_expected;
   options.const_method = const_method;
   options.output_top = output_top;
+  options.call_args = call_args;
 
   logger(Log::INFO, "generating to directory {}", options.rootdir);
 

@@ -63,6 +63,10 @@ concepts used in the following descriptions.
   As such, a great many calls might then fail at runtime.  So, if combined
   with `--expected` all those calls will use the above error return type.
 
+* `--class-args` _MIN_OPTIONAL_:
+  If >= 0, minimum number of non-required arguments that triggers generation of a
+  `CallArgs` signature variant (see below for details).
+
 * `--output-top`:
   Also generate convenience `.cpp` and `.hpp` files in root output directory
   per namespace, as may be useful for some build tool setups.
@@ -233,7 +237,28 @@ return value, which is likely but not necessarily a good choice.
 
 Note, however, that the aforementioned `catch` only applies if exception support
 is enabled.  Auto-detection of this should usually work, but if needed can be
-specified by defining `GI_CONFIG_EXCEPTIONS` expclitly (truth/falsy).
+specified by defining `GI_CONFIG_EXCEPTIONS` explicitly (truth/falsy).
+
+If a function has (non-GError) output parameters, then there is a signature
+where these outputs are parameters (as in the plain C case) and another variant
+where these are incorporated in the return value, which may then become a
+`std::tuple<>` type.
+
+If so configured, some so-called `CallArgs` variations may also be generated. In
+this case, (roughly) a custom `xyz_CallArgs` struct type is generated (for each
+function `xyz`) with members corresponding to the function arguments along with
+a function with 1 argument (of that custom struct type).  In case of many
+(optional) arguments, this argument could be specified using designated
+initializer syntax, thereby allowing a sort-of "call by keyword".  Again, there
+are variations with output parameters as return value or not.  Besides some
+potential advantages, there are also some drawbacks, however.  First and
+foremost, when using the member names in designated initializers, these names
+then become essentially part of the API, although the name's origin as
+plain C function parameter does not provide stability guarantee.  Also,
+suffice it to say a great many struct types can be generated this way.  This could
+be mitigated by employing a suitable "generation level", e.g. 2.  In that case,
+only functions that have at least 2 (or more) non-required arguments will have
+such a custom type and signature generated.
 
 **Subclasses and Interfaces.**
 Some additional specifications on how subclasses and interfaces are mapped

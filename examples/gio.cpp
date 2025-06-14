@@ -57,8 +57,14 @@ open(bool listen)
   if (listen) {
     // runtime introspection has a hard time here,
     // but with a bit of extra information, we can keep going
+#if defined(GI_CALL_ARGS) && CALL_ARGS <= 1
+    // so we should have this signature for a function with 1 non-required
+    GLib::Source source =
+        gi::expect(socket.create_source({.condition = GLib::IOCondition::IN_}));
+#else
     GLib::Source source =
         gi::expect(socket.create_source(GLib::IOCondition::IN_, nullptr));
+#endif
     source.set_callback<Gio::SocketSourceFunc>(receive);
     source.attach();
   }
