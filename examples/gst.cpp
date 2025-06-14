@@ -333,6 +333,7 @@ public:
   }
 };
 
+#ifdef GI_CLASS_IMPL
 // not used in the above, but serves as a subclass example
 class ChattyBin : public Gst::impl::BinImpl
 {
@@ -355,6 +356,7 @@ public:
     return Gst::impl::BinImpl::add_element_(element);
   }
 };
+#endif
 
 int
 main(int argc, char **argv)

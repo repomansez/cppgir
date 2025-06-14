@@ -27,6 +27,7 @@ namespace Gtk = gi::repository::Gtk;
 
 static GLib::MainLoop loop;
 
+#ifdef GI_CLASS_IMPL
 // based on python-gtk3 example
 // https://python-gtk-3-tutorial.readthedocs.io/en/latest/treeview.html
 
@@ -383,6 +384,7 @@ public:
                              : builder.get_object_derived<self_type>(WINID);
   }
 };
+#endif // GI_CLASS_IMPL
 
 int
 main(int argc, char **argv)
@@ -400,6 +402,7 @@ main(int argc, char **argv)
   // recommended general approach iso stack based
   // too much vmethod calling which is not safe for plain case
   Gtk::Window win;
+#ifdef GI_CLASS_IMPL
   // silly compile/link check
   static_assert(gi::transfer_full.value == 1, "");
   if (argc == gi::transfer_full.value) {
@@ -417,6 +420,9 @@ main(int argc, char **argv)
 #else
   win.signal_destroy().connect([](Gtk::Widget) { loop.quit(); });
   win.show_all();
+#endif
+#else // GI_CLASS_IMPL
+  (void)win;
 #endif
 
   loop.run();
