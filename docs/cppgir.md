@@ -63,6 +63,10 @@ concepts used in the following descriptions.
   As such, a great many calls might then fail at runtime.  So, if combined
   with `--expected` all those calls will use the above error return type.
 
+* `--const-method`:
+  Mark (almost) all generated methods in generated wrappers as `const`.
+  Alternatively, perhaps more recommended, see also the helper `gi:cs_ptr` type.
+
 * `--class-args` _MIN_OPTIONAL_:
   If >= 0, minimum number of non-required arguments that triggers generation of a
   `CallArgs` signature variant (see below for details).
