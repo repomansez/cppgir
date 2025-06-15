@@ -1503,6 +1503,11 @@ public:
       nsh_inc << "#define GI_CALL_ARGS " << ctx.options.call_args << std::endl;
       nsh_inc << "#endif" << std::endl;
     }
+    if (ctx.options.basic_collection) {
+      nsh_inc << "#ifndef GI_BASIC_COLLECTION" << std::endl;
+      nsh_inc << "#define GI_BASIC_COLLECTION 1" << std::endl;
+      nsh_inc << "#endif" << std::endl;
+    }
     nsh_inc << std::endl;
     nsh_inc << make_include("gi/gi_inc.hpp", false) << std::endl;
     nsh_inc << std::endl;

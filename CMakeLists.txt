@@ -224,7 +224,7 @@ if (NOT GENERATED_DIR)
 endif ()
 # arguments to generator
 if (NOT DEFINED GENERATED_ARGS_DEFAULT)
-    set(GENERATED_ARGS_DEFAULT --class --class-full --call-args 0)
+    set(GENERATED_ARGS_DEFAULT --class --class-full --call-args 0 --basic-collection)
 endif ()
 if (NOT DEFINED GENERATED_ARGS_EXTRA)
     set(GENERATED_ARGS_EXTRA "")

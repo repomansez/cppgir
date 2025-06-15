@@ -470,6 +470,8 @@ struct ca_tag
 {};
 struct ca_in_tag : public ca_tag
 {};
+struct ca_bc_tag : public ca_tag
+{};
 // convenience abbreviation
 using ca_in = ca<ca_in_tag>;
 

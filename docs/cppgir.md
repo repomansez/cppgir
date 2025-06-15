@@ -71,6 +71,10 @@ concepts used in the following descriptions.
   If >= 0, minimum number of non-required arguments that triggers generation of a
   `CallArgs` signature variant (see below for details).
 
+* `--basic-container`:
+  Also generate a collection signature for an input collection of basic type
+  (e.g. `int`, etc).  See below for some details and discussion.
+
 * `--output-top`:
   Also generate convenience `.cpp` and `.hpp` files in root output directory
   per namespace, as may be useful for some build tool setups.
@@ -214,6 +218,18 @@ are worth mentioning;
   from another container.  Temporarily here refers to the duration of the call
   during which the parameter instance exists.  It is not (and should not be)
   used elsewhere.
+
+* For an input collection parameter of basic type (e.g. `int`), the
+  original C signature is typically used.  That is, 2 parameters (`int*` and
+  `gsize`). The rationale here is that the same signature may also occur for an
+  output collection (of specified input size).  Preserving the original signature
+  ensures that it can be used whether or not the annotation is correct.  The
+  latter may not be the case as these APIs are typically "low-level" (e.g. involve
+  some buffers), and as such are often not considered by "scripted binding". It is
+  also an efficient and clear API as any buffer's "location" (e.g. `std::vector`
+  or otherwise) can easily be provided by means of these 2 parameters.
+  However, if desired and specified by `--basic-container` option, then an
+  additional collection-based signature is generated as well.
 
 In short, one can choose to work with `std` types and convert to
 collection wrappers upon function call/return, but for simple cases (or beyond),

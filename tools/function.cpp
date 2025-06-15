@@ -54,12 +54,22 @@ struct FunctionGenerator : public GeneratorBase
     ALT = DISCARD
   };
   std::set<opt_nullable> do_nullable = {opt_nullable::DEFAULT};
+  // basic value container
+  enum class opt_basic_container {
+    PASS,
+    COLLECTION,
+    DEFAULT = PASS,
+    ALT = COLLECTION
+  };
+  // default is fixed and always processed
+  std::set<opt_basic_container> do_basic_container;
 
   struct Options
   {
     opt_except except{};
     opt_output output{};
     opt_nullable nullable{};
+    opt_basic_container basic_container{};
     Options(opt_except _except, opt_output _output, opt_nullable _nullable)
         : except(_except), output(_output), nullable(_nullable)
     {}
@@ -512,7 +522,8 @@ public:
         // annotations are often wrong with low-level buffers
         // so stick to simple interface below in that case
         // (which also works in case of bogus in/out mixup)
-        if (!basicvalue) {
+        if (!basicvalue ||
+            options.basic_container == opt_basic_container::COLLECTION) {
           if (callee)
             def.arg_traits[param_no].args = {param_no, len};
           callexps.emplace_back(len, fmt::format("{}._size()", pname));
@@ -526,6 +537,8 @@ public:
           callexps.emplace_back(param_no, pname);
           def.cpp_decl[len] = linfo.tinfo.cpptype + " " + linfo.name;
           callexps.emplace_back(len, linfo.name);
+          // mark that the alternative above is a possibility
+          do_basic_container.insert(opt_basic_container::COLLECTION);
         }
       }
       if (coltype.size() && coleltype.size()) {
@@ -1121,6 +1134,10 @@ public:
     if (options.output != opt_output::PARAM) {
       struct_name += "In";
       tags.push_back("gi::ca_in_tag");
+    }
+    if (options.basic_container != opt_basic_container::DEFAULT) {
+      struct_name += "BC";
+      tags.push_back("gi::ca_bc_tag");
     }
     // in case of a variant, use a first argument tag type to allow unambiguous
     // use of designated initializer syntax in call
@@ -1911,6 +1928,8 @@ public:
           for (auto &&nullable : do_nullable) {
             // context for this option run
             Options options(except, output, nullable);
+          resume:
+            do_basic_container.clear();
             def = make_definition(options);
 
             // only care about callbacks with (trailing) user_data
@@ -1947,6 +1966,14 @@ public:
               if (ctx.options.call_args >= 0 && func.lib_symbol &&
                   options.nullable == opt_nullable::PRESENT)
                 make_function(options, def, fname, true);
+              // another signature alternative
+              // unlike other ones, this one is discovered in make_definition
+              // so dynamically add another run to these loops
+              if (ctx.options.basic_collection && func.lib_symbol &&
+                  do_basic_container.size()) {
+                options.basic_container = *do_basic_container.begin();
+                goto resume;
+              }
             }
           }
         }

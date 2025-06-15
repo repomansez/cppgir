@@ -26,6 +26,8 @@ struct GeneratorOptions
   // min number of non-required function arguments
   // that triggers generation a CallArgs variant
   int call_args;
+  // also generate collection signature for input collection of basic type
+  bool basic_collection;
 };
 
 struct GeneratorContext

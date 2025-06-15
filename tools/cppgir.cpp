@@ -231,6 +231,7 @@ main(int argc, char *argv[])
   bool const_method{};
   bool output_top{};
   int call_args{-1};
+  bool basic_collection{};
   bool dump_ignore{};
   std::string gir_path;
 
@@ -270,6 +271,9 @@ main(int argc, char *argv[])
       {"call-args", "GI_CALL_ARGS",
           "(if >= 0) min #optional arguments to enable a CallArgs variant",
           make_parser(&call_args)},
+      {"basic-collection", "GI_BASIC_COLLECTION",
+          "also generate collection for input collection of basic type",
+          make_parser(&basic_collection)},
   };
 
   // optionally dump embedded ignore
@@ -477,6 +481,7 @@ Supported options and environment variables
   options.const_method = const_method;
   options.output_top = output_top;
   options.call_args = call_args;
+  options.basic_collection = basic_collection;
 
   logger(Log::INFO, "generating to directory {}", options.rootdir);
 
