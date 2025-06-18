@@ -117,6 +117,23 @@ public:
       // use true as AUTODESTROY template parameter
       // (then it will auto-clean up after invoking callback)
     }
+    // alternatively, maybe there is some API that accepts a Closure
+    // the following are some convenient ways to get a closure
+    if (false) {
+      GLib::LogFunc h = [](gi::cstring_v log_domain,
+                            GLib::LogLevelFlags log_level,
+                            gi::cstring_v message) {
+        (void)log_domain;
+        (void)log_level;
+        (void)message;
+      };
+      GObject_::Closure::from_callback(h);
+    }
+    // likewise, but with a bit more manual (C++) signature specification
+    if (false) {
+      auto h = [](GObject_::Object, int) {};
+      GObject_::Closure::from_functor<void(GObject_::Object, int)>(h);
+    }
 
     say("Setting pipeline to PAUSED ...");
     auto ret = playbin_.set_state(Gst::State::PAUSED_);

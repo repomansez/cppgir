@@ -782,7 +782,9 @@ use `--class-full` to generate a virtual method with plain C signature
 use `Object::connect_unchecked` (see also `gst.cpp` example)
 
 * callback;
-use `gi::callback_wrapper` (see also in same example location as above)
+use `gi::callback_wrapper` (see also in same example location as above).
+Or perhaps there is an API variant using closures which may be useful in
+combination with some `Closure::from_*` helpers (see still same example).
 
 
 ## SEE ALSO
