@@ -4,6 +4,8 @@
 #include <unordered_map>
 #include <vector>
 
+// always enable assert
+#undef NDEBUG
 #include "assert.h"
 
 #define GI_CLASS_IMPL_PRAGMA
