@@ -31,6 +31,7 @@ endif()
 
 ## OPTIONS ##
 option(BUILD_DOC "build documentation" ON)
+option(BUILD_TOOLS "build generator tool" ON)
 option(BUILD_EXAMPLES "build examples" ON)
 option(BUILD_EXAMPLES_MODULES "build module examples" OFF)
 option(BUILD_EXAMPLES_FORCE "build failing module examples" OFF)
@@ -49,6 +50,8 @@ set(GIR_DEFAULT_DIRS "/usr/local/${CMAKE_INSTALL_DATADIR}:/usr/${CMAKE_INSTALL_D
     CACHE STRING "fallback GIR search prefix paths (to be suffixed with gir-1.0)")
 
 ## CONTENT ##
+
+if (BUILD_TOOLS)
 
 find_package(Boost 1.58 REQUIRED)
 
@@ -149,6 +152,8 @@ if (LINK_STDFS)
 endif ()
 add_executable(CppGir::cppgir ALIAS cppgir)
 
+endif ()  # BUILD_TOOLS
+
 add_library(gi INTERFACE)
 target_include_directories(gi INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}>"
@@ -176,6 +181,9 @@ else ()
         message (WARNING "thus cppgir headers will require C++23")
     endif ()
 endif ()
+
+
+if (BUILD_TOOLS)
 
 if (BUILD_EXAMPLES OR BUILD_TESTING)
     pkg_check_modules(GOBJECT gobject-2.0)
@@ -457,6 +465,8 @@ elseif (BUILD_DOC)
     add_custom_target(manpages ALL DEPENDS cppgir.1)
 endif()
 
+endif ()  # BUILD_TOOLS
+
 # headers
 install(DIRECTORY gi override
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME})
@@ -484,12 +494,6 @@ configure_file("cmake/cppgir.pc.in" "${PKG_CONFIG}" @ONLY)
 install(FILES "${PKG_CONFIG}"
     DESTINATION "${PKG_CONFIG_INSTALL_DIR}")
 
-# ignore file
-if (NOT BUILD_EMBED_IGNORE)
-    install(FILES ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE} ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
-        DESTINATION ${GI_IGNORE_FILE_INSTALL_DIR})
-endif()
-
 # cmake EXPORTS
 set(CONFIG_PACKAGE_LOCATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME})
 set(CONFIG_VERSION_NAME ${PROJECT_NAME}-config-version.cmake)
@@ -502,10 +506,20 @@ else ()
 endif ()
 set(TARGETS_EXPORT_NAME CppGirTargets)
 
+if (BUILD_TOOLS)
+
 # generator
 install(TARGETS cppgir
     DESTINATION ${CMAKE_INSTALL_BINDIR}
     EXPORT "${TARGETS_EXPORT_NAME}")
+
+# ignore file
+if (NOT BUILD_EMBED_IGNORE)
+    install(FILES ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE} ${GI_IGNORE_FILE_DIR}/${GI_IGNORE_FILE_PLATFORM}
+        DESTINATION ${GI_IGNORE_FILE_INSTALL_DIR})
+endif()
+
+endif ()  # BUILD_TOOLS
 
 # headers
 install(TARGETS gi EXPORT "${TARGETS_EXPORT_NAME}")
