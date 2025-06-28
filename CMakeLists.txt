@@ -94,6 +94,12 @@ if (USE_FMTLIB STREQUAL "NONE")
     message (FATAL_ERROR "no format library found")
 endif()
 
+# check C++20 coroutine
+try_compile(HAVE_CORO ${CMAKE_BINARY_DIR}
+    SOURCES ${CMAKE_CURRENT_LIST_DIR}/cmake/cpp20_coro.cpp
+    CXX_STANDARD 20)
+message(STATUS "coroutine support available status: ${HAVE_CORO}")
+
 # required ignore file
 set(GI_IGNORE_FILE_DIR data)
 set(GI_IGNORE_FILE cppgir.ignore)
@@ -304,6 +310,17 @@ if (GIO_FOUND AND PLAIN_API)
         set(GIO_ASYNC_EXAMPLE_TARGET "")
         message(STATUS "disabling Gio async example")
     endif ()
+endif ()
+
+if (GIO_FOUND AND HAVE_CORO AND PLAIN_API)
+    add_executable(example-gio-async-co EXCLUDE_FROM_ALL examples/gio-async-co.cpp)
+    target_compile_options(example-gio-async-co PRIVATE ${GIO_CFLAGS})
+    target_link_libraries(example-gio-async-co PRIVATE ${GIO_LDFLAGS})
+    set_property(TARGET example-gio-async-co PROPERTY CXX_STANDARD 20)
+
+    message(STATUS "adding Gio async coroutine example")
+    set(EXAMPLE_TARGETS ${EXAMPLE_TARGETS} example-gio-async-co)
+    set(EXAMPLE_NS ${EXAMPLE_NS} Gio-2.0)
 endif ()
 
 if (GST_FOUND AND PLAIN_API)
