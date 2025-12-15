@@ -41,7 +41,7 @@ public:
       p /= tolower(_ns);
     fs::create_directories(p);
     p /= tolower(_fname);
-    return p.native();
+    return p.string();
   }
 
   File(const std::string &_ns, const std::string _fname, bool _need_ns = true,
@@ -54,7 +54,7 @@ public:
 
   std::string get_rel_path() const
   {
-    return nsdir ? (fs::path(tolower(ns)) / tolower(fname)).native()
+    return nsdir ? (fs::path(tolower(ns)) / tolower(fname)).string()
                  : tolower(fname);
   }
 
@@ -1173,7 +1173,7 @@ public:
       for (auto &&suffix : {"_extra_def", "_extra"}) {
         auto header =
             (fs::path(tolower(ns)) / get_record_filename(name + suffix, impl))
-                .native();
+                .string();
         out << make_conditional_include(header, false) << std::endl;
       }
     };
@@ -1455,7 +1455,7 @@ public:
     }
 
     auto add_stub_include = [this](const std::string &suffix) {
-      auto fpath = (fs::path(tolower(ns)) / (tolower(ns) + suffix)).native();
+      auto fpath = (fs::path(tolower(ns)) / (tolower(ns) + suffix)).string();
       return make_conditional_include(fpath, false);
     };
 
@@ -1675,7 +1675,7 @@ GI_MODULE_END
         std::ostringstream moddeps;
         bool got_gobject = false;
         for (auto &&d : dep_headers) {
-          std::string path = fs::path(d).filename();
+          std::string path = fs::path(d).filename().string();
           boost::algorithm::erase_all(path, ".hpp");
           // sigh, glib/gobject collapsed along with core
           // replace references in non-duplicate way

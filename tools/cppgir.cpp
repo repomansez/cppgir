@@ -56,13 +56,13 @@ public:
         dirs.emplace_back(entry);
       } else if (f == entry) {
         // exact match
-        result = f.native();
+        result = f.string();
       } else {
         // non-version match
-        auto ename = entry.path().filename().native();
+        auto ename = entry.path().filename().string();
         auto s = ns.size();
         if (ename.substr(0, s) == ns && ename.size() > s && ename[s] == '-')
-          result = entry.path().native();
+          result = entry.path().string();
       }
     }
     // check dirs
