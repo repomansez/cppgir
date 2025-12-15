@@ -24,7 +24,13 @@ static const char *GI_DATA_IGNORE = "";
 static std::string GI_DEFAULT_IGNORE{GI_STRINGIFY(DEFAULT_IGNORE_FILE)};
 #endif
 
+#if defined(_WIN32) && !defined(__CYGWIN__)
+static const char PATH_SEP = '\\';
+static const char *PATH_ARR_SEP = ";";
+#else
 static const char PATH_SEP = '/';
+static const char *PATH_ARR_SEP = ":";
+#endif
 static const std::string GIR_SUBDIR{"gir-1.0"};
 
 Log _loglevel = Log::WARNING;
@@ -152,7 +158,7 @@ make_subdir(const std::string &dir, const std::string &subdir)
 
 static void
 addsplit(std::vector<std::string> &target, const std::string &src,
-    const std::string &suffix = "", const std::string &seps = ":")
+    const std::string &suffix = "", const std::string &seps = PATH_ARR_SEP)
 {
   std::vector<std::string> tmp;
   boost::split(tmp, src, boost::is_any_of(seps));
