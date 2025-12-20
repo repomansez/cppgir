@@ -386,7 +386,7 @@ variations, as in following excerpt from an example:
       // the above constructor is also re-used during (C-side) type registration
       // (in that case with an "empty" id and no associated GObject setup)
       // that can avoided by providing a separate ...
-      GType get_type_()
+      static GType get_type_()
       {
         // no interfaces, properties or signals to declare
         return register_type_<TreeViewFilterWindow>("TreeViewFilterWindow", 0, {}, {}, {});
