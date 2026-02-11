@@ -79,6 +79,9 @@ concepts used in the following descriptions.
   Also generate convenience `.cpp` and `.hpp` files in root output directory
   per namespace, as may be useful for some build tool setups.
 
+* `--only-changed`:
+  Disable overwriting (and timestamp update) of unchanged existing output file.
+
 * `--dump-ignore`:
   (only if compiled with embedded ignore) Dumps embedded ignore data.
 

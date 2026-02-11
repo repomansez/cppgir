@@ -237,6 +237,7 @@ main(int argc, char *argv[])
   bool const_method{};
   bool output_top{};
   int call_args{-1};
+  bool only_changed{};
   bool basic_collection{};
   bool dump_ignore{};
   std::string gir_path;
@@ -274,6 +275,8 @@ main(int argc, char *argv[])
       {"output-top", "GI_OUTPUT_TOP",
           "generate convenience wrappers in output dir",
           make_parser(&output_top)},
+      {"only-changed", "GI_ONLY_CHANGED",
+          "only generate output if new or changed", make_parser(&only_changed)},
       {"call-args", "GI_CALL_ARGS",
           "(if >= 0) min #optional arguments to enable a CallArgs variant",
           make_parser(&call_args)},
@@ -486,6 +489,7 @@ Supported options and environment variables
   options.expected = use_expected;
   options.const_method = const_method;
   options.output_top = output_top;
+  options.only_changed = only_changed;
   options.call_args = call_args;
   options.basic_collection = basic_collection;
 

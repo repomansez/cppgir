@@ -28,10 +28,14 @@ class File : public std::ofstream
   NamespaceGuard nsg;
 
   static std::string root;
+  static bool use_tmp;
+  static constexpr char TMP[] = ".tmp";
 
 public:
   // ok, single threaded processing
   static void set_root(const std::string &dir) { root = dir; }
+
+  static void set_tmp(bool tmp) { use_tmp = tmp; }
 
   static std::string prepdirs(
       const std::string &_ns, const std::string &_fname, bool nsdir)
@@ -41,7 +45,7 @@ public:
       p /= tolower(_ns);
     fs::create_directories(p);
     p /= tolower(_fname);
-    return p.string();
+    return p.string() + (use_tmp ? TMP : "");
   }
 
   File(const std::string &_ns, const std::string _fname, bool _need_ns = true,
@@ -58,6 +62,7 @@ public:
                  : tolower(fname);
   }
 
+private:
   void write_pre()
   {
     *this << "// AUTO-GENERATED\n\n";
@@ -80,12 +85,43 @@ public:
       nsg.pop();
     if (guard)
       *this << "#endif" << std::endl;
+    finish();
   }
 
+  static std::string read(const std::string &fname)
+  {
+    std::ifstream f(fname);
+    std::ostringstream oss;
+    oss << f.rdbuf();
+    return oss.str();
+  }
+
+  void finish()
+  {
+    // move tmp file into place if it has changed content
+    if (!use_tmp)
+      return;
+
+    // flush
+    flush();
+    close();
+
+    auto sname = fs::path(root) / get_rel_path();
+    auto tsname = sname.string() + TMP;
+
+    if (read(tsname) != read(sname)) {
+      fs::rename(tsname, sname);
+    } else {
+      fs::remove(tsname);
+    }
+  }
+
+public:
   ~File() { write_post(); }
 };
 
 std::string File::root;
+bool File::use_tmp{};
 
 class NamespaceGeneratorImpl : private GeneratorBase, public NamespaceGenerator
 {
@@ -1318,6 +1354,7 @@ public:
     // set state for ns processing
     ctx.repo.set_ns(ns);
     File::set_root(ctx.options.rootdir);
+    File::set_tmp(ctx.options.only_changed);
 
     // check if deprecated should pass for this ns
     allow_deprecated_ = ctx.match_ignore.matches("deprecated", ns, {version_});
