@@ -18,7 +18,7 @@
 
 namespace
 {
-class File : public std::ofstream
+class File : public std::ostringstream
 {
   std::string ns;
   std::string fname;
@@ -28,14 +28,13 @@ class File : public std::ofstream
   NamespaceGuard nsg;
 
   static std::string root;
-  static bool use_tmp;
-  static constexpr char TMP[] = ".tmp";
+  static bool changed;
 
 public:
   // ok, single threaded processing
   static void set_root(const std::string &dir) { root = dir; }
 
-  static void set_tmp(bool tmp) { use_tmp = tmp; }
+  static void set_changed(bool c) { changed = c; }
 
   static std::string prepdirs(
       const std::string &_ns, const std::string &_fname, bool nsdir)
@@ -45,13 +44,13 @@ public:
       p /= tolower(_ns);
     fs::create_directories(p);
     p /= tolower(_fname);
-    return p.string() + (use_tmp ? TMP : "");
+    return p.string();
   }
 
   File(const std::string &_ns, const std::string _fname, bool _need_ns = true,
       bool _need_guard = true, bool _nsdir = true)
-      : std::ofstream(prepdirs(_ns, _fname, _nsdir)), ns(_ns), fname(_fname),
-        preamble(_need_ns), guard(_need_guard), nsdir(_nsdir), nsg(*this)
+      : ns(_ns), fname(_fname), preamble(_need_ns), guard(_need_guard),
+        nsdir(_nsdir), nsg(*this)
   {
     write_pre();
   }
@@ -98,21 +97,15 @@ private:
 
   void finish()
   {
-    // move tmp file into place if it has changed content
-    if (!use_tmp)
-      return;
+    auto fullname = prepdirs(ns, fname, nsdir);
+    auto content = str();
 
-    // flush
-    flush();
-    close();
-
-    auto sname = fs::path(root) / get_rel_path();
-    auto tsname = sname.string() + TMP;
-
-    if (read(tsname) != read(sname)) {
-      fs::rename(tsname, sname);
-    } else {
-      fs::remove(tsname);
+    // this is a bit racy if multiple parties try to write
+    // worst case multiple will/should write the same content
+    auto write = changed ? read(fullname) != content : true;
+    if (write) {
+      std::ofstream output(fullname);
+      output << content;
     }
   }
 
@@ -121,7 +114,7 @@ public:
 };
 
 std::string File::root;
-bool File::use_tmp{};
+bool File::changed{};
 
 class NamespaceGeneratorImpl : private GeneratorBase, public NamespaceGenerator
 {
@@ -1354,7 +1347,7 @@ public:
     // set state for ns processing
     ctx.repo.set_ns(ns);
     File::set_root(ctx.options.rootdir);
-    File::set_tmp(ctx.options.only_changed);
+    File::set_changed(ctx.options.only_changed);
 
     // check if deprecated should pass for this ns
     allow_deprecated_ = ctx.match_ignore.matches("deprecated", ns, {version_});
